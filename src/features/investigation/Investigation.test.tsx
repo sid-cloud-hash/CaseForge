@@ -74,9 +74,9 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
     expect(screen.getAllByText('Why the other labels are weaker')).toHaveLength(5);
 
-    await user.click(screen.getAllByText('Why the other labels are weaker')[0]);
+    await user.click(screen.getAllByText('Why the other labels are weaker')[2]);
     expect(
-      screen.getByText(/The account holder's denial does not independently identify the human approver/i),
+      screen.getByText(/“Supported” confuses a configured forwarding action with proof that the action occurred/i),
     ).toBeInTheDocument();
   });
 
