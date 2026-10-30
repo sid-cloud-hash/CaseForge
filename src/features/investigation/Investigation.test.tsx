@@ -34,6 +34,9 @@ describe('Case 001 investigation workflow', () => {
     render(<Investigation onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    expect(
+      document.activeElement,
+    ).toBe(screen.getByRole('heading', { name: 'Explore the evidence pack.' }));
     const search = screen.getByRole('searchbox', { name: 'Search evidence records' });
 
     await user.type(search, 'JOB-7712');
@@ -69,6 +72,12 @@ describe('Case 001 investigation workflow', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
+    expect(screen.getAllByText('Why the other labels are weaker')).toHaveLength(5);
+
+    await user.click(screen.getAllByText('Why the other labels are weaker')[0]);
+    expect(
+      screen.getByText(/The account holder's denial does not independently identify the human approver/i),
+    ).toBeInTheDocument();
   });
 
   it("builds a local report preview with the learner's own reasoning", async () => {
