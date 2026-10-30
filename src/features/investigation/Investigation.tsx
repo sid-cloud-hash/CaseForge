@@ -1,5 +1,4 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { answerKey } from '../../cases/case-001/answer-key';
 import { case001 } from '../../cases/case-001/case';
 import { gradeCase001 } from '../../cases/case-001/grading';
 import type { EvidenceDecision, EvidenceRecord } from '../../cases/case-001/types';
@@ -384,7 +383,7 @@ function ResultsView({
 
       <div className="feedback-list">
         {case001.claims.map((claim) => {
-          const answer = answerKey.find((entry) => entry.claimId === claim.id);
+          const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
           const submitted = decisions[claim.id];
           const correct = submitted === answer?.expectedDecision;
 
@@ -444,7 +443,7 @@ function buildReportMarkdown(
   score: number | null,
 ): string {
   const claimLines = case001.claims.map((claim) => {
-    const answer = answerKey.find((entry) => entry.claimId === claim.id);
+    const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
     const citations = answer?.evidenceIds.join(', ') ?? 'None';
     return [
