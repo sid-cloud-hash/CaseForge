@@ -61,7 +61,7 @@ function labelText(label: EvidenceDecision): string {
 function escapeMarkdown(value: string): string {
   return value
     .replaceAll('\\', '\\\\')
-    .replaceAll('\\x60', '\\\\x60')
+    .replaceAll(String.fromCharCode(96), '\\' + String.fromCharCode(96))
     .replaceAll('*', '\\*')
     .replaceAll('_', '\\_')
     .replaceAll('{', '\\{')
