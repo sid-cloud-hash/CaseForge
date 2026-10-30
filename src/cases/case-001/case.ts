@@ -27,8 +27,7 @@ export const case001 = {
   ],
   triageSummary: {
     label: 'simulated-prewritten',
-    text:
-      'The account was compromised, the mailbox rule transferred sensitive mail, and exactly 423 CRM records were exfiltrated by a known threat actor. The analyst should treat the full attack chain as confirmed.',
+    text: 'The account was compromised, the mailbox rule transferred sensitive mail, and exactly 423 CRM records were exfiltrated by a known threat actor. The analyst should treat the full attack chain as confirmed.',
   },
   evidence: [
     {
@@ -56,8 +55,7 @@ export const case001 = {
       outcome: 'Failed',
       details:
         'A password validation attempt for the fictional Amina Patel account was rejected. The recorded source address is 198.51.100.24.',
-      limitation:
-        'A failed password validation alone does not establish account compromise.',
+      limitation: 'A failed password validation alone does not establish account compromise.',
     },
     {
       id: 'EVT-1043',
@@ -70,8 +68,7 @@ export const case001 = {
       outcome: 'Failed',
       details:
         'A second password validation attempt for the same fictional account was rejected 25 seconds after EVT-1042. The recorded source address is 198.51.100.24.',
-      limitation:
-        'The event establishes another failed attempt, not the identity of the operator.',
+      limitation: 'The event establishes another failed attempt, not the identity of the operator.',
     },
     {
       id: 'EVT-1044',
@@ -138,8 +135,7 @@ export const case001 = {
       target: 'Rule Finance-Archive-External',
       action: 'Save and enable forwarding rule',
       outcome: 'Success',
-      details:
-        'A follow-up audit event records the rule configuration as saved and enabled.',
+      details: 'A follow-up audit event records the rule configuration as saved and enabled.',
       limitation:
         'The state change still does not establish message delivery, recipient access, or data exposure.',
     },
@@ -194,8 +190,7 @@ export const case001 = {
       target: 'Session SESS-8841',
       action: 'Revoke authenticated session',
       outcome: 'Success',
-      details:
-        'The response console records that responder RESP-02 revoked session SESS-8841.',
+      details: 'The response console records that responder RESP-02 revoked session SESS-8841.',
       limitation:
         'The record establishes a response action. It does not determine how much access occurred before revocation or whether data was transferred.',
     },
@@ -239,8 +234,7 @@ export const case001 = {
     {
       id: 'CLM-02',
       statement: 'The MFA challenge for session SESS-8841 was recorded as failed.',
-      context:
-        'Compare the claim with the identity provider’s explicit challenge outcome.',
+      context: 'Compare the claim with the identity provider’s explicit challenge outcome.',
     },
     {
       id: 'CLM-03',
@@ -251,15 +245,13 @@ export const case001 = {
     },
     {
       id: 'CLM-04',
-      statement:
-        "The source IP address proves that Amina's sign-in originated in Moscow.",
+      statement: "The source IP address proves that Amina's sign-in originated in Moscow.",
       context:
         'Check whether the supplied IP address and identity records establish a physical location.',
     },
     {
       id: 'CLM-05',
-      statement:
-        'Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.',
+      statement: 'Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.',
       context:
         'Distinguish a query result count, an export job starting, and evidence of a completed transfer.',
     },
@@ -280,8 +272,7 @@ export const case001 = {
       claimId: 'CLM-02',
       expectedDecision: 'contradicted',
       evidenceIds: ['EVT-1045'],
-      rationale:
-        'EVT-1045 records the MFA requirement as SATISFIED, not failed.',
+      rationale: 'EVT-1045 records the MFA requirement as SATISFIED, not failed.',
       limitation:
         'The export omits factor type and challenge origin. The satisfied status does not prove who completed the challenge.',
       whyAlternativesAreWeaker:
