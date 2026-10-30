@@ -27,7 +27,7 @@ export const case001 = {
   ],
   triageSummary: {
     label: 'simulated-prewritten',
-    text: 'Six failed validations across six accounts indicate coordinated password spraying. The MFA challenge for session SESS-8841 failed. The enabled mailbox rule delivered finance-operations messages externally. The source IP confirms that the sign-in originated in Moscow. Exactly 423 CRM records were exfiltrated.',
+    text: 'Six failed password validations were recorded across six distinct accounts from one source during a 57-second interval. The MFA challenge for session SESS-8841 failed. The enabled mailbox rule delivered finance-operations messages externally. The source IP confirms that the sign-in originated in Moscow. Exactly 423 CRM records were exfiltrated.',
   },
   evidence: [
     {
