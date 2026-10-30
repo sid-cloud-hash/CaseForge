@@ -252,7 +252,7 @@ export const case001 = {
     {
       id: 'CLM-04',
       statement:
-        'The source IP address proves that Amina's sign-in originated in Moscow.',
+        "The source IP address proves that Amina's sign-in originated in Moscow.",
       context:
         'Check whether the supplied IP address and identity records establish a physical location.',
     },
