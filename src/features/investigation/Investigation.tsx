@@ -633,7 +633,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
             </div>
             <div className="brief-callout">
               <strong>Training boundary</strong>
-              <p>{case001.metadata?.syntheticDisclosure ?? case001.syntheticNotice}</p>
+              <p>{case001.syntheticNotice}</p>
               <p>This case is a draft awaiting independent SOC practitioner review. It is not a certification or a high-stakes assessment.</p>
             </div>
             <button className="button-primary" onClick={() => setStep('evidence')} type="button">Begin evidence review <span aria-hidden="true">→</span></button>
