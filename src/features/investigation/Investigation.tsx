@@ -218,10 +218,10 @@ function ClaimAudit({
       </div>
 
       <div className="claim-list">
-        {case001.claims.map((claim, index) => (
+        {case001.claims.map((claim) => (
           <fieldset className="claim-card" key={claim.id}>
             <legend>
-              <span className="claim-number">{String(index + 1).padStart(2, '0')}</span>
+              <span className="claim-number">{claim.id}</span>
               <span>{claim.statement}</span>
             </legend>
             <p className="claim-context">{claim.context}</p>
