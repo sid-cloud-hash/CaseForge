@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { answerKey } from '../../cases/case-001/answer-key';
 import { case001 } from '../../cases/case-001/case';
 import { gradeCase001 } from '../../cases/case-001/grading';
-import type { AdjudicationLabel, EvidenceRecord } from '../../cases/case-001/types';
+import type { EvidenceDecision, EvidenceRecord } from '../../cases/case-001/types';
 import './investigation.css';
 
 type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
@@ -28,7 +28,7 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'report', number: '05', label: 'Report' },
 ];
 
-const decisionOptions: { value: AdjudicationLabel; label: string; shortLabel: string }[] = [
+const decisionOptions: { value: EvidenceDecision; label: string; shortLabel: string }[] = [
   { value: 'supported', label: 'Supported', shortLabel: 'Supports the claim' },
   { value: 'contradicted', label: 'Contradicted', shortLabel: 'Conflicts with the claim' },
   { value: 'not-established', label: 'Not established', shortLabel: 'More evidence needed' },
@@ -54,12 +54,21 @@ function formatTimestamp(timestamp: string): string {
   }).format(new Date(timestamp));
 }
 
-function labelText(label: AdjudicationLabel): string {
+function labelText(label: EvidenceDecision): string {
   return decisionOptions.find((option) => option.value === label)?.label ?? label;
 }
 
 function escapeMarkdown(value: string): string {
-  return value.replaceAll('\\', '\\\\').replace(/([\x60*_{}[\]()#+.!<>|])/g, '\\$1');
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('\\x60', '\\\\x60')
+    .replaceAll('*', '\\*')
+    .replaceAll('_', '\\_')
+    .replaceAll('{', '\\{')
+    .replaceAll('}', '\\}')
+    .replaceAll('[', '\\[')
+    .replaceAll(']', '\\]')
+    .replaceAll('|', '\\|');
 }
 
 function safeFilename(value: string): string {
@@ -201,14 +210,13 @@ function EvidenceExplorer({
           </label>
         </div>
 
-        <div aria-live="polite" className="evidence-list" role="list">
+        <div aria-live="polite" className="evidence-list">
           {visibleRecords.map((record) => (
             <button
               aria-current={selectedId === record.id ? 'true' : undefined}
               className={selectedId === record.id ? 'evidence-row is-selected' : 'evidence-row'}
               key={record.id}
               onClick={() => onSelect(record)}
-              role="listitem"
               type="button"
             >
               <span className="evidence-row-meta">
@@ -245,8 +253,8 @@ function ClaimReview({
   decisions,
   onDecision,
 }: {
-  decisions: Partial<Record<string, AdjudicationLabel>>;
-  onDecision: (claimId: string, decision: AdjudicationLabel) => void;
+  decisions: Partial<Record<string, EvidenceDecision>>;
+  onDecision: (claimId: string, decision: EvidenceDecision) => void;
 }) {
   return (
     <div className="claim-review">
@@ -278,7 +286,7 @@ function ClaimReview({
               <span className="claim-number">{String(index + 1).padStart(2, '0')}</span>
               <span>{claim.statement}</span>
             </legend>
-            <p className="claim-learning-focus">{claim.learningFocus}</p>
+            <p className="claim-learning-focus">{claim.context}</p>
             <div aria-label={`Evidence classification for ${claim.id}`} className="decision-options" role="group">
               {decisionOptions.map((option) => (
                 <button
@@ -306,7 +314,7 @@ function ResultsView({
   onContinue,
   onRetry,
 }: {
-  decisions: Partial<Record<string, AdjudicationLabel>>;
+  decisions: Partial<Record<string, EvidenceDecision>>;
   onOpenEvidence: (evidenceId: string) => void;
   onContinue: () => void;
   onRetry: () => void;
@@ -317,7 +325,7 @@ function ResultsView({
   return (
     <section aria-labelledby="results-title" className="results-view">
       <div className="results-summary">
-        <div className="score-ring" style={{ '--score-angle': `${correctPercentage * 3.6}deg` } as React.CSSProperties}>
+        <div className="score-ring" style={{ '--score-angle': `${correctPercentage * 3.6}deg` } as CSSProperties}>
           <div>
             <strong>{result.score}</strong>
             <span> / 100</span>
@@ -361,7 +369,7 @@ function ResultsView({
               <p>{answer.rationale}</p>
               <div className="feedback-limit">
                 <strong>Important limitation</strong>
-                <p>{answer.limitations}</p>
+                <p>{answer.limitation}</p>
               </div>
               <div className="feedback-citations">
                 <span>Evidence used</span>
@@ -384,7 +392,7 @@ function ResultsView({
   );
 }
 
-function buildReportMarkdown(draft: ReportDraft, decisions: Partial<Record<string, AdjudicationLabel>>, score: number | null): string {
+function buildReportMarkdown(draft: ReportDraft, decisions: Partial<Record<string, EvidenceDecision>>, score: number | null): string {
   const claimLines = case001.claims.map((claim) => {
     const answer = answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
@@ -400,7 +408,7 @@ function buildReportMarkdown(draft: ReportDraft, decisions: Partial<Record<strin
   return [
     `# ${escapeMarkdown(draft.title || 'CaseForge investigation report')}`,
     '',
-    `- Case: ${case001.metadata?.id ?? case001.id} · ${case001.title} · version ${case001.version}`,
+    `- Case: ${case001.id} · ${case001.title} · version ${case001.version}`,
     '- Scenario: Fictional, synthetic training data only',
     '- Prepared in: CaseForge formative investigation exercise',
     `- Claim-label score: ${score === null ? 'Not submitted' : `${score}/100 (practice rubric only)`}`,
@@ -438,7 +446,7 @@ function ReportBuilder({
 }: {
   draft: ReportDraft;
   onChange: (field: keyof ReportDraft, value: string) => void;
-  decisions: Partial<Record<string, AdjudicationLabel>>;
+  decisions: Partial<Record<string, EvidenceDecision>>;
   onBack: () => void;
   onRestart: () => void;
 }) {
@@ -502,7 +510,7 @@ function ReportBuilder({
           <p aria-live="polite" className="download-status">{downloadStatus}</p>
         </form>
 
-        <aside aria-label="Report preview" className="report-preview">
+        <section aria-label="Report preview" className="report-preview">
           <div className="report-preview-header">
             <div>
               <p className="detail-kicker">Live preview</p>
@@ -511,7 +519,7 @@ function ReportBuilder({
             <span className="draft-chip">Synthetic</span>
           </div>
           <pre>{markdown}</pre>
-        </aside>
+        </section>
       </div>
 
       <div className="report-footer-actions">
@@ -524,7 +532,7 @@ function ReportBuilder({
 export default function Investigation({ onBack }: InvestigationProps) {
   const [step, setStep] = useState<StepId>('brief');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState(case001.evidence[0]?.id ?? '');
-  const [decisions, setDecisions] = useState<Partial<Record<string, AdjudicationLabel>>>({});
+  const [decisions, setDecisions] = useState<Partial<Record<string, EvidenceDecision>>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
 
@@ -532,7 +540,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
   const answeredCount = Object.keys(decisions).length;
   const result = isSubmitted ? gradeCase001(decisions) : null;
 
-  function chooseDecision(claimId: string, decision: AdjudicationLabel) {
+  function chooseDecision(claimId: string, decision: EvidenceDecision) {
     setDecisions((current) => ({ ...current, [claimId]: decision }));
     setIsSubmitted(false);
   }
