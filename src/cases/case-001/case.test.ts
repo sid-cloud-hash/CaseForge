@@ -64,9 +64,7 @@ describe('Case 001 content integrity', () => {
 
   it('states evidence gaps without treating them as proof of absence', () => {
     expect(case001.coverage.notProvided.length).toBeGreaterThan(0);
-    expect(case001.coverage.interpretationWarning.toLowerCase()).toContain(
-      'not proof',
-    );
+    expect(case001.coverage.interpretationWarning.toLowerCase()).toContain('not proof');
   });
 
   it('keeps the scoring total consistent with the number of claims', () => {
@@ -113,8 +111,6 @@ describe('Case 001 deterministic grading', () => {
     expect(result.complete).toBe(true);
     expect(result.correctCount).toBe(3);
     expect(result.score).toBe(60);
-    expect(result.results.find((entry) => entry.claimId === 'CLM-02')?.correct).toBe(
-      false,
-    );
+    expect(result.results.find((entry) => entry.claimId === 'CLM-02')?.correct).toBe(false);
   });
 });
