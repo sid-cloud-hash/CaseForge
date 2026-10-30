@@ -107,10 +107,13 @@ describe('Case 001 investigation workflow', () => {
       screen.getByLabelText('Findings and rationale'),
       '<img src=x onerror=alert(1)>',
     );
-    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
-      '\\<img src=x onerror=alert(1)\\>'
-    );
-    expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
+    const escapedHtml = '\\\\<img src=x onerror=alert(1)\\\\>';
+    expect(
+      screen.getByRole('region', { name: 'Report preview' }),
+    ).toHaveTextContent(escapedHtml);
+    expect(
+      screen.getByRole('region', { name: 'Report preview' }).querySelector('img'),
+    ).toBeNull();
     expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
   });
 });
