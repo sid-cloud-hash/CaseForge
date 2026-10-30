@@ -21,8 +21,7 @@ export function gradeCase001(
       claimId: claim.id,
       submittedDecision,
       expectedDecision,
-      correct:
-        submittedDecision === null ? null : submittedDecision === expectedDecision,
+      correct: submittedDecision === null ? null : submittedDecision === expectedDecision,
     };
   });
 
