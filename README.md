@@ -2,20 +2,15 @@
 
 **Evidence-first SOC investigation practice.**
 
-CaseForge is an educational practice product for learning to evaluate incident claims against
-synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
+CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Current status:** The React application foundation is in place. The investigation workflow and
-> case content are planned for later phases; no practice case is currently available.
+> **Current status:** The React application foundation is in place. The investigation workflow and case content are planned for later phases; no practice case is currently available.
 
 ## Approved product direction
 
-The planned MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims,
-receive transparent evidence-linked feedback, and write/export a report locally. Expected answers
-will be inspectable by design; the exercise is not a secure exam or professional certification.
+The planned MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers will be inspectable by design; the exercise is not a secure exam or professional certification.
 
-The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments,
-analytics, live AI provider, or real security telemetry.
+The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments, analytics, live AI provider, or real security telemetry.
 
 ## Technology
 
@@ -23,9 +18,8 @@ analytics, live AI provider, or real security telemetry.
 - ESLint and Prettier.
 - Vitest, React Testing Library, and user-event for unit/component tests.
 - Playwright Chromium for browser smoke tests.
-- GitHub Actions for checks on pull requests and pushes to `main`.
-- Static Cloudflare Pages hosting is the planned deployment target; this repository does not
-  configure deployment.
+- GitHub Actions for checks on pull requests and pushes to main.
+- Static Cloudflare Pages hosting is the planned deployment target; this repository does not configure deployment.
 
 ## Requirements
 
@@ -53,11 +47,9 @@ npm run test:e2e
 npm run build
 ```
 
-Playwright's browser installation is a one-time local setup. CI installs Chromium and its Linux
-system dependencies with `npx playwright install --with-deps chromium`.
+Playwright's browser installation is a one-time local setup. CI installs Chromium and its Linux system dependencies with `npx playwright install --with-deps chromium`.
 
-To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run
-`npm run test:watch`. To serve the built site locally, run `npm run preview`.
+To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run `npm run test:watch`. To serve the built site locally, run `npm run preview`.
 
 ## Project structure
 
@@ -68,17 +60,18 @@ To format changed files, run `npx prettier --write <paths>`. To start Vitest in 
 - `docs/` — product, architecture, security, content, and quality guidance.
 - `.github/workflows/ci.yml` — continuous integration; no deployment step.
 
+## Development collaboration
+
+The repeatable ChatGPT + GitHub Copilot workflow, responsibilities, review gates, and limitations are documented in [docs/DEVELOPMENT_LOOP.md](docs/DEVELOPMENT_LOOP.md).
+
 ## Working principles
 
 - Use synthetic case data only; never commit secrets or real incident data.
 - Treat user-entered content as untrusted and render it safely.
-- Learner answers, notes, scores, and report text must remain local and must not be persisted or
-  transmitted.
+- Learner answers, notes, scores, and report text must remain local and must not be persisted or transmitted.
 - Clearly distinguish implemented functionality from planned roadmap work.
 - Independent SOC practitioner review is required before commercial release.
 
 ## Product boundary
 
-CaseForge is an independent educational practice product. It is not a live SOC, SIEM,
-threat-intelligence service, professional certification, employment guarantee, or substitute for
-supervised hands-on experience.
+CaseForge is an independent educational practice product. It is not a live SOC, SIEM, threat-intelligence service, professional certification, employment guarantee, or substitute for supervised hands-on experience.
