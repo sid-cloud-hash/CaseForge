@@ -81,7 +81,7 @@ function EvidenceWorkspace({
   selectedId: string;
   onSelect: (id: string) => void;
 }) {
-  const selected = case001.evidence.find((record) => record.id === selectedId) ?? records[0];
+  const selected = records.find((record) => record.id === selectedId) ?? records[0];
   const sources = [...new Set(case001.evidence.map((record) => record.sourceSystem))].sort();
 
   return (
@@ -436,7 +436,7 @@ function ReportBuilder({
             <span className="eyebrow">Live preview</span>
             <span className="quiet-pill">Markdown</span>
           </div>
-          <pre>{report}</pre>
+          <pre aria-live="polite">{report}</pre>
         </aside>
       </div>
     </section>
