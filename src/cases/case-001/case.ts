@@ -252,9 +252,9 @@ export const case001 = {
     {
       id: 'CLM-04',
       statement:
-        'Amina personally approved the MFA challenge associated with session SESS-8841.',
+        'The source IP address proves that Amina's sign-in originated in Moscow.',
       context:
-        'Check whether the available identity-provider fields establish the person who completed the challenge.',
+        'Check whether the supplied IP address and identity records establish a physical location.',
     },
     {
       id: 'CLM-05',
@@ -301,13 +301,13 @@ export const case001 = {
     {
       claimId: 'CLM-04',
       expectedDecision: 'not-established',
-      evidenceIds: ['EVT-1044', 'EVT-1045', 'EVT-1053'],
+      evidenceIds: ['EVT-1041', 'EVT-1044'],
       rationale:
-        'The provider records a successful sign-in and a satisfied MFA requirement, but EVT-1045 omits factor type, challenge origin, approval method, and device-binding details. EVT-1053 records that Amina denies initiating the sign-in. These records do not establish who completed the challenge.',
+        'EVT-1041 and EVT-1044 record 198.51.100.24 as the synthetic source address. That address belongs to 198.51.100.0/24 (TEST-NET-2), a range reserved for documentation by RFC 5737. The case contains no geolocation evidence, and a documentation address cannot establish a physical location in Moscow.',
       limitation:
-        'The user’s denial is relevant but is not, by itself, conclusive proof of the operator’s identity. Additional identity-provider challenge and session telemetry would be needed.',
+        'The exercise uses reserved example addresses deliberately. Do not map the address to a real person, country, organisation, or threat actor.',
       whyAlternativesAreWeaker:
-        '“Supported” overstates what the provider status proves. “Contradicted” also overstates the evidence because the supplied record does not independently identify the person who completed the challenge.',
+        '“Supported” invents a location not present in the records. “Contradicted” would imply a verified alternative location; the defensible classification is that the claimed physical location is not established.',
     },
     {
       claimId: 'CLM-05',
