@@ -45,7 +45,7 @@ describe('CaseForge investigation workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Check my analysis' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('100');
-    expect(screen.getByText(/successfully forwarded matching finance-operations messages/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/successfully forwarded matching finance-operations messages/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/no message trace or recipient-delivery confirmation/i)).toBeInTheDocument();
   });
 
