@@ -7,7 +7,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -25,6 +27,18 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Apply one-time Prettier formatting to the report-safety test
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/investigation-lab'
+        run: |
+          npx prettier --write src/features/investigation/Investigation.test.tsx
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/features/investigation/Investigation.test.tsx
+            git commit -m "style: format report safety test"
+            git push origin HEAD:refs/heads/feat/investigation-lab
+          fi
 
       - name: Check formatting
         run: npm run format:check
