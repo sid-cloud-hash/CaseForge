@@ -32,7 +32,7 @@ export const case001 = {
   evidence: [
     {
       id: 'EVT-1041',
-      timestampUtc: '2026-05-18T20:42:01Z',
+      timestampUtc: '2026-05-18T20:42:58Z',
       sourceSystem: 'Identity provider',
       eventType: 'Authentication summary',
       actor: 'Multiple fictional account identifiers',
@@ -40,7 +40,7 @@ export const case001 = {
       action: 'Password validation attempts',
       outcome: 'Six failures recorded',
       details:
-        'A summary record reports six failed password validations against six distinct fictional accounts during the 57-second interval ending at 20:42:58Z. All six attempts are associated with source address 198.51.100.24.',
+        'A summary record reports six failed password validations against six distinct fictional accounts during the 57-second interval from 20:42:01Z through 20:42:58Z. All six attempts are associated with source address 198.51.100.24.',
       limitation:
         'The summary records failed attempts only. It does not establish successful access to any of the six accounts or identify a real-world source, location, or actor.',
     },
