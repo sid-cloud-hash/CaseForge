@@ -26,11 +26,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Show canonical Prettier output for Case 001
-        run: |
-          npx prettier src/cases/case-001/case.ts
-          npx prettier src/cases/case-001/grading.ts
-
       - name: Check formatting
         run: npm run format:check
 
