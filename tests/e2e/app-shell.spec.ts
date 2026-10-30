@@ -43,7 +43,7 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
   await expect(
     page.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
   ).toBeVisible();
-  await expect(page.getByText('100')).toBeVisible();
+  await expect(page.locator('.score-ring strong')).toHaveText('100');
 
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
   await page
