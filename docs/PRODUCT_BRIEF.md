@@ -26,6 +26,14 @@ Practise the judgement that sits between an alert and an incident conclusion: in
 - Privacy-conscious design and minimum data collection.
 - Accessible, responsive, low-friction learning.
 
+## Visual and interaction direction
+- Create a distinctive CaseForge identity; do not copy another product's exact layout, assets, illustrations, or page composition.
+- Use a warm, restrained palette: deep charcoal/earth tones, warm cream surfaces, and a controlled burnt-orange accent.
+- Use clear editorial typography, generous whitespace, strong hierarchy, and restrained motion. Let the evidence and task itself remain the visual focus.
+- Make dense evidence tables readable and navigable; clarity and legibility outrank decoration.
+- Support both light and dark colour schemes, visible keyboard focus, reduced motion, and responsive layouts.
+- Aim for a polished professional training workspace, not a generic admin template or an over-animated marketing page.
+
 ## Initial learning outcomes
 A learner should be able to:
 - Navigate a compact synthetic evidence pack.
