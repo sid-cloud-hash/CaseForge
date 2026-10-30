@@ -355,7 +355,10 @@
   font-size: 0.8rem;
   font-weight: 750;
   cursor: pointer;
-  transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+  transition:
+    background 150ms ease,
+    transform 150ms ease,
+    border-color 150ms ease;
 }
 
 .button-primary {
@@ -693,8 +696,11 @@
 .simulated-triage {
   padding: clamp(var(--space-5), 3vw, var(--space-7));
   border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--color-accent-soft) 50%, var(--color-surface)), var(--color-surface));
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--color-accent-soft) 50%, var(--color-surface)),
+    var(--color-surface)
+  );
 }
 
 .simulated-triage-heading {

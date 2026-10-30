@@ -23,7 +23,9 @@ describe('CaseForge learner entry', () => {
 
     await user.click(screen.getByRole('button', { name: /Start the free case/ }));
 
-    expect(screen.getByRole('heading', { name: 'Suspicious sign-in, confident AI' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Suspicious sign-in, confident AI' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Investigation steps' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
@@ -35,7 +37,13 @@ describe('CaseForge learner entry', () => {
     await user.click(screen.getByRole('button', { name: /Start the free case/ }));
     await user.click(screen.getByRole('button', { name: 'CaseForge home' }));
 
-    expect(screen.getByRole('heading', { level: 1, name: /Don't accept the summary/ })).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', {
+        name: 'Overview',
+      }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 });

@@ -44,7 +44,12 @@ function App() {
       </a>
 
       <header className="site-header">
-        <button aria-label="CaseForge home" className="brand brand-button" onClick={returnHome} type="button">
+        <button
+          aria-label="CaseForge home"
+          className="brand brand-button"
+          onClick={returnHome}
+          type="button"
+        >
           <span aria-hidden="true" className="brand-mark">
             <span />
             <span />
@@ -54,11 +59,21 @@ function App() {
         </button>
 
         <nav aria-label="Primary" className="primary-nav">
-          <button aria-current={view === 'overview' ? 'page' : undefined} onClick={returnHome} type="button">
+          <button
+            aria-current={view === 'overview' ? 'page' : undefined}
+            onClick={returnHome}
+            type="button"
+          >
             Overview
           </button>
-          <a href="#method" onClick={() => setView('overview')}>Method</a>
-          <button aria-current={view === 'investigation' ? 'page' : undefined} onClick={openInvestigation} type="button">
+          <a href="#method" onClick={() => setView('overview')}>
+            Method
+          </a>
+          <button
+            aria-current={view === 'investigation' ? 'page' : undefined}
+            onClick={openInvestigation}
+            type="button"
+          >
             Open the lab
           </button>
         </nav>
@@ -88,7 +103,9 @@ function App() {
                   <button className="button-primary" onClick={openInvestigation} type="button">
                     Start the free case <span aria-hidden="true">→</span>
                   </button>
-                  <a className="text-link" href="#method">Explore the method <span aria-hidden="true">↓</span></a>
+                  <a className="text-link" href="#method">
+                    Explore the method <span aria-hidden="true">↓</span>
+                  </a>
                 </div>
                 <p className="scope-note">
                   One synthetic practice case is available. It is a formative exercise, not a
@@ -109,9 +126,18 @@ function App() {
                   </div>
                 </div>
                 <div className="preview-metrics">
-                  <div><strong>14</strong><span>Evidence records</span></div>
-                  <div><strong>05</strong><span>Claims to review</span></div>
-                  <div><strong>25</strong><span>Minutes estimated</span></div>
+                  <div>
+                    <strong>14</strong>
+                    <span>Evidence records</span>
+                  </div>
+                  <div>
+                    <strong>05</strong>
+                    <span>Claims to review</span>
+                  </div>
+                  <div>
+                    <strong>25</strong>
+                    <span>Minutes estimated</span>
+                  </div>
                 </div>
                 <div className="triage-preview">
                   <span className="draft-chip">Prewritten simulation</span>
@@ -125,12 +151,14 @@ function App() {
             <section aria-labelledby="method-title" className="method-section" id="method">
               <div className="method-heading">
                 <div>
-                  <p className="eyebrow"><span className="eyebrow-line" />A deliberate approach</p>
+                  <p className="eyebrow">
+                    <span className="eyebrow-line" />A deliberate approach
+                  </p>
                   <h2 id="method-title">Evidence before confidence.</h2>
                 </div>
                 <p>
-                  A strong analyst does not repeat a machine-generated conclusion. They trace it
-                  to the underlying record, describe its limits, and retain uncertainty where the
+                  A strong analyst does not repeat a machine-generated conclusion. They trace it to
+                  the underlying record, describe its limits, and retain uncertainty where the
                   evidence is incomplete.
                 </p>
               </div>
@@ -147,7 +175,10 @@ function App() {
 
             <section aria-labelledby="case-title" className="case-promo">
               <div>
-                <p className="eyebrow"><span className="eyebrow-line" />The first practice case</p>
+                <p className="eyebrow">
+                  <span className="eyebrow-line" />
+                  The first practice case
+                </p>
                 <h2 id="case-title">From suspicious activity to a defensible report.</h2>
                 <p>
                   Review failed sign-ins, an approved MFA event, a mailbox rule, and a CRM export

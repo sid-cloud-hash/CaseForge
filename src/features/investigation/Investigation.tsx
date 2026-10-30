@@ -185,13 +185,17 @@ function EvidenceExplorer({
             <p className="detail-kicker">Evidence pack</p>
             <h3 id="evidence-list-title">Records and audit events</h3>
           </div>
-          <span className="count-chip">{visibleRecords.length} / {case001.evidence.length}</span>
+          <span className="count-chip">
+            {visibleRecords.length} / {case001.evidence.length}
+          </span>
         </div>
 
         <div className="evidence-filters">
           <label className="filter-search">
             <span className="visually-hidden">Search evidence records</span>
-            <span aria-hidden="true" className="search-symbol">⌕</span>
+            <span aria-hidden="true" className="search-symbol">
+              ⌕
+            </span>
             <input
               type="search"
               value={query}
@@ -201,10 +205,15 @@ function EvidenceExplorer({
           </label>
           <label className="filter-select">
             <span className="visually-hidden">Filter by source system</span>
-            <select value={sourceFilter} onChange={(event) => setSourceFilter(event.currentTarget.value)}>
+            <select
+              value={sourceFilter}
+              onChange={(event) => setSourceFilter(event.currentTarget.value)}
+            >
               <option value="all">All sources</option>
               {sourceNames.map((source) => (
-                <option key={source} value={source}>{source}</option>
+                <option key={source} value={source}>
+                  {source}
+                </option>
               ))}
             </select>
           </label>
@@ -229,7 +238,9 @@ function EvidenceExplorer({
             </button>
           ))}
           {visibleRecords.length === 0 && (
-            <p className="empty-state">No evidence matches that search. Try another term or clear the source filter.</p>
+            <p className="empty-state">
+              No evidence matches that search. Try another term or clear the source filter.
+            </p>
           )}
         </div>
       </section>
@@ -238,11 +249,16 @@ function EvidenceExplorer({
         {case001.evidence.find((record) => record.id === selectedId) ? (
           <EvidenceDetail record={case001.evidence.find((record) => record.id === selectedId)!} />
         ) : (
-          <div className="empty-detail">Select a record to inspect its source, action, outcome, and limitations.</div>
+          <div className="empty-detail">
+            Select a record to inspect its source, action, outcome, and limitations.
+          </div>
         )}
         <aside className="evidence-method-note">
           <span aria-hidden="true">i</span>
-          <p>Evidence is presented as supplied. A record can establish that an event was logged without proving the human intent or downstream impact.</p>
+          <p>
+            Evidence is presented as supplied. A record can establish that an event was logged
+            without proving the human intent or downstream impact.
+          </p>
         </aside>
       </div>
     </div>
@@ -260,7 +276,9 @@ function ClaimReview({
     <div className="claim-review">
       <aside className="simulated-triage">
         <div className="simulated-triage-heading">
-          <span className="ai-mark" aria-hidden="true">✳</span>
+          <span className="ai-mark" aria-hidden="true">
+            ✳
+          </span>
           <div>
             <p className="detail-kicker">Machine-generated style summary</p>
             <h3>Automated triage draft</h3>
@@ -268,7 +286,10 @@ function ClaimReview({
           <span className="draft-chip">Prewritten simulation</span>
         </div>
         <p>{case001.triageSummary.text}</p>
-        <small>No live AI model produced this text. Your task is to test each statement against the evidence.</small>
+        <small>
+          No live AI model produced this text. Your task is to test each statement against the
+          evidence.
+        </small>
       </aside>
 
       <div className="claim-review-heading">
@@ -276,7 +297,9 @@ function ClaimReview({
           <p className="detail-kicker">Human verification</p>
           <h3>Assess each statement independently</h3>
         </div>
-        <span className="count-chip">{Object.keys(decisions).length} / {case001.claims.length} reviewed</span>
+        <span className="count-chip">
+          {Object.keys(decisions).length} / {case001.claims.length} reviewed
+        </span>
       </div>
 
       <div className="claim-list">
@@ -287,11 +310,19 @@ function ClaimReview({
               <span>{claim.statement}</span>
             </legend>
             <p className="claim-learning-focus">{claim.context}</p>
-            <div aria-label={`Evidence classification for ${claim.id}`} className="decision-options" role="group">
+            <div
+              aria-label={`Evidence classification for ${claim.id}`}
+              className="decision-options"
+              role="group"
+            >
               {decisionOptions.map((option) => (
                 <button
                   aria-pressed={decisions[claim.id] === option.value}
-                  className={decisions[claim.id] === option.value ? 'decision-button is-chosen' : 'decision-button'}
+                  className={
+                    decisions[claim.id] === option.value
+                      ? 'decision-button is-chosen'
+                      : 'decision-button'
+                  }
                   key={option.value}
                   onClick={() => onDecision(claim.id, option.value)}
                   type="button"
@@ -325,7 +356,10 @@ function ResultsView({
   return (
     <section aria-labelledby="results-title" className="results-view">
       <div className="results-summary">
-        <div className="score-ring" style={{ '--score-angle': `${correctPercentage * 3.6}deg` } as CSSProperties}>
+        <div
+          className="score-ring"
+          style={{ '--score-angle': `${correctPercentage * 3.6}deg` } as CSSProperties}
+        >
           <div>
             <strong>{result.score}</strong>
             <span> / 100</span>
@@ -334,10 +368,16 @@ function ResultsView({
         <div className="results-copy">
           <p className="detail-kicker">Your evidence review</p>
           <h3 id="results-title">
-            {result.score === 100 ? 'Careful work. Every label matched.' : result.score !== null && result.score >= 60 ? 'Good start. Review the evidence gaps.' : 'Revisit the evidence before drawing conclusions.'}
+            {result.score === 100
+              ? 'Careful work. Every label matched.'
+              : result.score !== null && result.score >= 60
+                ? 'Good start. Review the evidence gaps.'
+                : 'Revisit the evidence before drawing conclusions.'}
           </h3>
           <p>
-            You matched {result.correctCount} of {result.claimCount} expected classifications. This score measures decisions against this formative exercise rubric only; it does not measure professional competence.
+            You matched {result.correctCount} of {result.claimCount} expected classifications. This
+            score measures decisions against this formative exercise rubric only; it does not
+            measure professional competence.
           </p>
         </div>
       </div>
@@ -355,7 +395,9 @@ function ResultsView({
           return (
             <article className="feedback-card" key={claim.id}>
               <div className="feedback-card-heading">
-                <span className={correct ? 'feedback-status is-correct' : 'feedback-status is-review'}>
+                <span
+                  className={correct ? 'feedback-status is-correct' : 'feedback-status is-review'}
+                >
                   {correct ? 'Matched' : 'Review'}
                 </span>
                 <span className="feedback-claim-id">{claim.id}</span>
@@ -385,14 +427,22 @@ function ResultsView({
       </div>
 
       <div className="results-actions">
-        <button className="button-secondary" onClick={onRetry} type="button">Try the case again</button>
-        <button className="button-primary" onClick={onContinue} type="button">Build your analyst report <span aria-hidden="true">→</span></button>
+        <button className="button-secondary" onClick={onRetry} type="button">
+          Try the case again
+        </button>
+        <button className="button-primary" onClick={onContinue} type="button">
+          Build your analyst report <span aria-hidden="true">→</span>
+        </button>
       </div>
     </section>
   );
 }
 
-function buildReportMarkdown(draft: ReportDraft, decisions: Partial<Record<string, EvidenceDecision>>, score: number | null): string {
+function buildReportMarkdown(
+  draft: ReportDraft,
+  decisions: Partial<Record<string, EvidenceDecision>>,
+  score: number | null,
+): string {
   const claimLines = case001.claims.map((claim) => {
     const answer = answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
@@ -457,7 +507,9 @@ function ReportBuilder({
   function handleDownload() {
     const filename = `${safeFilename(case001.id)}-analyst-report.md`;
     downloadMarkdown(filename, markdown);
-    setDownloadStatus('Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.');
+    setDownloadStatus(
+      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.',
+    );
   }
 
   return (
@@ -465,49 +517,94 @@ function ReportBuilder({
       <div className="report-intro">
         <p className="detail-kicker">Local report workspace</p>
         <h3>Write a report another analyst can challenge.</h3>
-        <p>Keep observations separate from inference. Your report is generated and downloaded in this browser; CaseForge does not transmit or persist these notes.</p>
+        <p>
+          Keep observations separate from inference. Your report is generated and downloaded in this
+          browser; CaseForge does not transmit or persist these notes.
+        </p>
       </div>
 
       <div className="report-layout">
-        <form className="report-form" onSubmit={(event) => { event.preventDefault(); handleDownload(); }}>
+        <form
+          className="report-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleDownload();
+          }}
+        >
           <label>
             <span>Report title</span>
-            <input maxLength={120} value={draft.title} onChange={(event) => onChange('title', event.currentTarget.value)} />
+            <input
+              maxLength={120}
+              value={draft.title}
+              onChange={(event) => onChange('title', event.currentTarget.value)}
+            />
           </label>
           <label>
             <span>Assessment</span>
-            <select value={draft.disposition} onChange={(event) => onChange('disposition', event.currentTarget.value)}>
+            <select
+              value={draft.disposition}
+              onChange={(event) => onChange('disposition', event.currentTarget.value)}
+            >
               <option>Suspicious activity — scope remains under investigation</option>
               <option>Probable unauthorised account activity — impact not established</option>
-              <option>Insufficient evidence to determine whether the activity was authorised</option>
+              <option>
+                Insufficient evidence to determine whether the activity was authorised
+              </option>
               <option>Likely benign activity — further verification required</option>
             </select>
           </label>
           <label>
             <span>Confidence statement</span>
-            <select value={draft.confidence} onChange={(event) => onChange('confidence', event.currentTarget.value)}>
-              <option>High for recorded audit events; limited for human attribution and data exposure</option>
+            <select
+              value={draft.confidence}
+              onChange={(event) => onChange('confidence', event.currentTarget.value)}
+            >
+              <option>
+                High for recorded audit events; limited for human attribution and data exposure
+              </option>
               <option>Moderate overall; several important evidence gaps remain</option>
               <option>Low; the supplied records do not establish the full activity chain</option>
             </select>
           </label>
           <label>
             <span>Findings and rationale</span>
-            <textarea maxLength={4000} rows={5} value={draft.findings} onChange={(event) => onChange('findings', event.currentTarget.value)} placeholder="Record the most important observations. Cite evidence IDs and distinguish facts from inferences." />
+            <textarea
+              maxLength={4000}
+              rows={5}
+              value={draft.findings}
+              onChange={(event) => onChange('findings', event.currentTarget.value)}
+              placeholder="Record the most important observations. Cite evidence IDs and distinguish facts from inferences."
+            />
           </label>
           <label>
             <span>Recommended next steps</span>
-            <textarea maxLength={3000} rows={4} value={draft.nextSteps} onChange={(event) => onChange('nextSteps', event.currentTarget.value)} />
+            <textarea
+              maxLength={3000}
+              rows={4}
+              value={draft.nextSteps}
+              onChange={(event) => onChange('nextSteps', event.currentTarget.value)}
+            />
           </label>
           <label>
             <span>Limitations and evidence gaps</span>
-            <textarea maxLength={3000} rows={4} value={draft.limitations} onChange={(event) => onChange('limitations', event.currentTarget.value)} />
+            <textarea
+              maxLength={3000}
+              rows={4}
+              value={draft.limitations}
+              onChange={(event) => onChange('limitations', event.currentTarget.value)}
+            />
           </label>
           <div className="report-form-actions">
-            <button className="button-secondary" onClick={onBack} type="button">Back to feedback</button>
-            <button className="button-primary" type="submit">Download Markdown <span aria-hidden="true">↓</span></button>
+            <button className="button-secondary" onClick={onBack} type="button">
+              Back to feedback
+            </button>
+            <button className="button-primary" type="submit">
+              Download Markdown <span aria-hidden="true">↓</span>
+            </button>
           </div>
-          <p aria-live="polite" className="download-status">{downloadStatus}</p>
+          <p aria-live="polite" className="download-status">
+            {downloadStatus}
+          </p>
         </form>
 
         <section aria-label="Report preview" className="report-preview">
@@ -523,7 +620,9 @@ function ReportBuilder({
       </div>
 
       <div className="report-footer-actions">
-        <button className="text-button" onClick={onRestart} type="button">Reset this practice case</button>
+        <button className="text-button" onClick={onRestart} type="button">
+          Reset this practice case
+        </button>
       </div>
     </div>
   );
@@ -574,14 +673,20 @@ export default function Investigation({ onBack }: InvestigationProps) {
     <section aria-labelledby="investigation-title" className="investigation-page">
       <div className="investigation-heading">
         <div>
-          <button className="back-link" onClick={onBack} type="button">← Back to CaseForge</button>
-          <p className="detail-kicker">Free formative case · {case001.id} · v{case001.version}</p>
+          <button className="back-link" onClick={onBack} type="button">
+            ← Back to CaseForge
+          </button>
+          <p className="detail-kicker">
+            Free formative case · {case001.id} · v{case001.version}
+          </p>
           <h1 id="investigation-title">{case001.title}</h1>
           <p className="investigation-subtitle">{case001.scenario}</p>
         </div>
         <div className="case-status-stack">
           <span className="draft-chip">Draft · practitioner review pending</span>
-          <span className="privacy-chip"><span aria-hidden="true" /> Browser-only practice</span>
+          <span className="privacy-chip">
+            <span aria-hidden="true" /> Browser-only practice
+          </span>
         </div>
       </div>
 
@@ -634,9 +739,14 @@ export default function Investigation({ onBack }: InvestigationProps) {
             <div className="brief-callout">
               <strong>Training boundary</strong>
               <p>{case001.syntheticNotice}</p>
-              <p>This case is a draft awaiting independent SOC practitioner review. It is not a certification or a high-stakes assessment.</p>
+              <p>
+                This case is a draft awaiting independent SOC practitioner review. It is not a
+                certification or a high-stakes assessment.
+              </p>
             </div>
-            <button className="button-primary" onClick={() => setStep('evidence')} type="button">Begin evidence review <span aria-hidden="true">→</span></button>
+            <button className="button-primary" onClick={() => setStep('evidence')} type="button">
+              Begin evidence review <span aria-hidden="true">→</span>
+            </button>
           </article>
           <aside className="brief-aside">
             <div className="brief-stat">
@@ -658,7 +768,10 @@ export default function Investigation({ onBack }: InvestigationProps) {
             </div>
             <div className="brief-aside-note">
               <strong>How to approach the case</strong>
-              <p>Inspect the raw records first. Treat the triage text as a set of hypotheses, not as evidence. Preserve what remains unknown.</p>
+              <p>
+                Inspect the raw records first. Treat the triage text as a set of hypotheses, not as
+                evidence. Preserve what remains unknown.
+              </p>
             </div>
           </aside>
         </div>
@@ -670,14 +783,22 @@ export default function Investigation({ onBack }: InvestigationProps) {
             <div>
               <p className="detail-kicker">Step 02 · Inspect the records</p>
               <h2>Explore the evidence pack.</h2>
-              <p>Search by event, identifier, actor, source, or limitation. Select a record to inspect its fields.</p>
+              <p>
+                Search by event, identifier, actor, source, or limitation. Select a record to
+                inspect its fields.
+              </p>
             </div>
             <span className="count-chip">{case001.evidence.length} synthetic records</span>
           </div>
-          <EvidenceExplorer selectedId={selectedEvidenceId} onSelect={(record) => setSelectedEvidenceId(record.id)} />
+          <EvidenceExplorer
+            selectedId={selectedEvidenceId}
+            onSelect={(record) => setSelectedEvidenceId(record.id)}
+          />
           <div className="step-footer">
             <span>Keep observations separate from assumptions.</span>
-            <button className="button-primary" onClick={() => setStep('claims')} type="button">Continue to claim audit <span aria-hidden="true">→</span></button>
+            <button className="button-primary" onClick={() => setStep('claims')} type="button">
+              Continue to claim audit <span aria-hidden="true">→</span>
+            </button>
           </div>
         </div>
       )}
@@ -688,14 +809,24 @@ export default function Investigation({ onBack }: InvestigationProps) {
             <div>
               <p className="detail-kicker">Step 03 · Challenge the triage</p>
               <h2>Which statements survive scrutiny?</h2>
-              <p>Choose one classification for each claim. You can revisit the evidence before submitting.</p>
+              <p>
+                Choose one classification for each claim. You can revisit the evidence before
+                submitting.
+              </p>
             </div>
-            <span className="count-chip">{answeredCount} / {case001.claims.length} decisions</span>
+            <span className="count-chip">
+              {answeredCount} / {case001.claims.length} decisions
+            </span>
           </div>
           <ClaimReview decisions={decisions} onDecision={chooseDecision} />
           <div className="step-footer">
             <span>20 points per exact label match · no partial credit for this exercise.</span>
-            <button className="button-primary" disabled={answeredCount !== case001.claims.length} onClick={submitClaims} type="button">
+            <button
+              className="button-primary"
+              disabled={answeredCount !== case001.claims.length}
+              onClick={submitClaims}
+              type="button"
+            >
               Check my analysis <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -713,7 +844,10 @@ export default function Investigation({ onBack }: InvestigationProps) {
             <div>
               <p className="detail-kicker">Step 04 · Feedback</p>
               <h2>Review the reasoning, not just the score.</h2>
-              <p>Every expected classification is linked to the evidence records that support the answer key.</p>
+              <p>
+                Every expected classification is linked to the evidence records that support the
+                answer key.
+              </p>
             </div>
             <span className="count-chip">Submitted locally</span>
           </div>

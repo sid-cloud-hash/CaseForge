@@ -23,7 +23,9 @@ describe('Case 001 investigation workflow', () => {
     render(<Investigation onBack={() => undefined} />);
 
     expect(screen.getByText('Scenario briefing')).toBeInTheDocument();
-    expect(screen.getByText(/All people, organisations, systems, records, and events/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/All people, organisations, systems, records, and events/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
 
@@ -40,7 +42,9 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('button', { name: /EVT-1051/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /EVT-1051/ }));
-    expect(screen.getByText(/eventual outcome after the supplied observation window/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/eventual outcome after the supplied observation window/i),
+    ).toBeInTheDocument();
   });
 
   it('requires all five claims to be classified before revealing feedback', async () => {
@@ -60,12 +64,14 @@ describe('Case 001 investigation workflow', () => {
     expect(submit).toBeEnabled();
     await user.click(submit);
 
-    expect(screen.getByRole('heading', { name: 'Review the reasoning, not just the score.' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
   });
 
-  it('builds a local report preview with the learner\'s own reasoning', async () => {
+  it("builds a local report preview with the learner's own reasoning", async () => {
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);
 

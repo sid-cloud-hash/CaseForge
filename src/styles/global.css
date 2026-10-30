@@ -600,7 +600,10 @@ textarea:focus-visible {
   font-size: 0.8rem;
   font-weight: 750;
   cursor: pointer;
-  transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+  transition:
+    background 150ms ease,
+    transform 150ms ease,
+    border-color 150ms ease;
 }
 
 .button-primary {

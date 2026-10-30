@@ -5,10 +5,14 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
   await page.goto('/');
 
   await expect(page).toHaveTitle(/CaseForge/);
-  await expect(page.getByRole('heading', { level: 1, name: /Don't accept the summary/ })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+  ).toBeVisible();
   await page.getByRole('button', { name: /Start the free case/ }).click();
 
-  await expect(page.getByRole('heading', { name: 'Suspicious sign-in, confident AI' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Suspicious sign-in, confident AI' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: /Begin evidence review/ }).click();
 
   const search = page.getByRole('searchbox', { name: 'Search evidence records' });
@@ -16,7 +20,9 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
   await expect(page.getByRole('button', { name: /EVT-1050/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /EVT-1051/ })).toBeVisible();
   await page.getByRole('button', { name: /EVT-1051/ }).click();
-  await expect(page.getByText(/eventual outcome after the supplied observation window/i)).toBeVisible();
+  await expect(
+    page.getByText(/eventual outcome after the supplied observation window/i),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: /Continue to claim audit/ }).click();
 
@@ -34,13 +40,17 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
   }
 
   await page.getByRole('button', { name: /Check my analysis/ }).click();
-  await expect(page.getByRole('heading', { name: 'Review the reasoning, not just the score.' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
+  ).toBeVisible();
   await expect(page.getByText('100')).toBeVisible();
 
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
-  await page.getByLabel('Findings and rationale').fill(
-    'The supplied records show an export job was still running at the last observation. Completion and egress are not established.',
-  );
+  await page
+    .getByLabel('Findings and rationale')
+    .fill(
+      'The supplied records show an export job was still running at the last observation. Completion and egress are not established.',
+    );
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download Markdown/ }).click();
@@ -52,8 +62,12 @@ test('keeps the CaseForge overview usable at mobile width', async ({ page }) => 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { level: 1, name: /Don't accept the summary/ })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+  ).toBeVisible();
   await page.getByRole('button', { name: /Start the free case/ }).click();
-  await expect(page.getByRole('heading', { name: 'Suspicious sign-in, confident AI' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Suspicious sign-in, confident AI' }),
+  ).toBeVisible();
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 375);
 });
