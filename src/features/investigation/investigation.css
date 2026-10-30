@@ -571,9 +571,9 @@
 
 .validation-message {
   margin: var(--space-4) 0 0;
-  border-left: 3px solid #b66a1e;
-  background: #f7ebd8;
-  color: #5e3a12;
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-ink);
   padding: 0.8rem 0.9rem;
   font-size: 0.78rem;
   line-height: 1.55;
