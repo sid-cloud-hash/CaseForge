@@ -74,7 +74,8 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
     expect(screen.getAllByText('Why the other labels are weaker')).toHaveLength(5);
 
-    await user.click(screen.getAllByText('Why the other labels are weaker')[2]);
+    const alternativeSummaries = screen.getAllByText('Why the other labels are weaker');
+    await user.click(alternativeSummaries.at(2)!);
     expect(
       screen.getByText(
         /“Supported” confuses a configured forwarding action with proof that the action occurred/i,
