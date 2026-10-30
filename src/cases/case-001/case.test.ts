@@ -89,7 +89,7 @@ describe('Case 001 deterministic grading', () => {
     const result = gradeCase001({
       'CLM-01': 'supported',
       'CLM-02': 'contradicted',
-      'CLM-03': 'supported',
+      'CLM-03': 'not-established',
       'CLM-04': 'not-established',
       'CLM-05': 'not-established',
     });
@@ -109,8 +109,8 @@ describe('Case 001 deterministic grading', () => {
     });
 
     expect(result.complete).toBe(true);
-    expect(result.correctCount).toBe(3);
-    expect(result.score).toBe(60);
+    expect(result.correctCount).toBe(2);
+    expect(result.score).toBe(40);
     expect(result.results.find((entry) => entry.claimId === 'CLM-02')?.correct).toBe(false);
   });
 });
