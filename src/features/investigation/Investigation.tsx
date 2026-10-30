@@ -67,7 +67,9 @@ function escapeMarkdown(value: string): string {
     .replaceAll('}', '\\}')
     .replaceAll('[', '\\[')
     .replaceAll(']', '\\]')
-    .replaceAll('|', '\\|');
+    .replaceAll('|', '\\|')
+    .replaceAll('<', '\\<')
+    .replaceAll('>', '\\>');
 }
 
 function safeFilename(value: string): string {
