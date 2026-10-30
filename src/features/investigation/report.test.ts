@@ -31,9 +31,9 @@ describe('investigation report', () => {
     expect(report).toContain('Case: CF-001');
     expect(report).toContain('EVT-1044, EVT-1047, EVT-1050');
     expect(report).toContain('CLM-05');
-    expect(report).toContain('90/100');
+    expect(report).toContain('100/100');
     expect(report).toContain('fictional');
-    expect(report).toContain('not proof');
+    expect(report).toContain('must not be treated as real incident telemetry');
   });
 
   it('clearly marks an unsubmitted claim review', () => {
