@@ -2,59 +2,83 @@
 
 **Evidence-first SOC investigation practice.**
 
-CaseForge is an educational platform that teaches learners to evaluate AI-generated incident triage claims against synthetic evidence, separate facts from assumptions, and produce defensible investigation reports.
+CaseForge is an educational practice product for learning to evaluate incident claims against
+synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Product status:** Early development. Product/architecture documentation is in place; the React application foundation is the next implementation task.
+> **Current status:** The React application foundation is in place. The investigation workflow and
+> case content are planned for later phases; no practice case is currently available.
 
-## MVP direction
+## Approved product direction
 
-The first release is one complete, high-quality synthetic SOC investigation:
+The planned MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims,
+receive transparent evidence-linked feedback, and write/export a report locally. Expected answers
+will be inspectable by design; the exercise is not a secure exam or professional certification.
 
-1. Inspect a searchable evidence pack with stable IDs and UTC timestamps.
-2. Evaluate triage claims as **supported**, **contradicted**, or **not established**.
-3. Receive transparent, evidence-linked feedback.
-4. Write and export a synthetic-labelled Markdown investigation report.
+The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments,
+analytics, live AI provider, or real security telemetry.
 
-The MVP does not include accounts, cloud-saved progress, a backend, payments, analytics, a live AI provider, or real security telemetry.
+## Technology
 
-## Approved technical direction
+- React + Vite + TypeScript in strict mode.
+- ESLint and Prettier.
+- Vitest, React Testing Library, and user-event for unit/component tests.
+- Playwright Chromium for browser smoke tests.
+- GitHub Actions for checks on pull requests and pushes to `main`.
+- Static Cloudflare Pages hosting is the planned deployment target; this repository does not
+  configure deployment.
 
-- **Frontend:** React + Vite + TypeScript (strict).
-- **Hosting:** Static Cloudflare Pages using GitHub integration, with pull-request preview deployments.
-- **Backend/persistence:** None in MVP. No Supabase, database, Worker, or server API.
-- **Grading:** Deterministic client-side formative feedback. Expected answers are inspectable by design; this is not a secure exam.
-- **Reports:** Generated and downloaded locally in the browser.
-- **Testing:** TypeScript strict mode, format/lint, unit and component tests, a critical-path E2E test in CI, accessibility and security review before release.
+## Requirements
 
-## Repository map
-
-- `AGENTS.md` — shared instructions for coding agents.
-- `.github/copilot-instructions.md` — Copilot-specific rules.
-- `docs/PRODUCT_BRIEF.md` — product purpose, audience, principles, and visual direction.
-- `docs/MVP_SCOPE.md` — first-release scope and definition of done.
-- `docs/ARCHITECTURE.md` — technical architecture and data boundaries.
-- `docs/ARCHITECTURE_DECISIONS.md` — accepted decisions and deferred questions.
-- `docs/CASE_CONTENT_STANDARD.md` — synthetic case and answer-key requirements.
-- `docs/SECURITY_BASELINE.md` — security and privacy requirements.
-- `docs/QUALITY_GATES.md` — engineering and release quality gates.
-- `docs/IMPLEMENTATION_PLAN.md` — dependency-ordered milestones.
-- `docs/COPILOT_SPRINT.md` — Copilot Free workflow.
+- Node.js 24
+- npm 11
 
 ## Development
 
-The application scaffold is not yet present. Once the foundation pull request is reviewed and merged, follow the exact install, development, test, and build commands documented here.
+```sh
+npm ci
+npm run dev
+```
+
+The Vite development server prints its local URL when ready.
+
+## Checks
+
+```sh
+npm run format:check
+npm run lint
+npm run typecheck
+npm run test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+Playwright's browser installation is a one-time local setup. CI installs Chromium and its Linux
+system dependencies with `npx playwright install --with-deps chromium`.
+
+To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run
+`npm run test:watch`. To serve the built site locally, run `npm run preview`.
+
+## Project structure
+
+- `src/App.tsx` — accessible application overview shell.
+- `src/styles/` — design tokens and global responsive styles.
+- `src/test/` — shared test setup.
+- `tests/e2e/` — Playwright browser smoke tests.
+- `docs/` — product, architecture, security, content, and quality guidance.
+- `.github/workflows/ci.yml` — continuous integration; no deployment step.
 
 ## Working principles
 
-- Work on feature branches and use pull requests; do not commit application changes directly to `main`.
-- Read `AGENTS.md` and the relevant `docs/` before implementation.
-- Use synthetic data only.
-- Never claim a test passed unless it was actually run.
-- Never expose secrets or put real incident data in the repository.
-- Do not claim the client-side answer key is hidden or secure.
-- No feature is complete until its behaviour, accessibility, security, and tests have been reviewed.
+- Use synthetic case data only; never commit secrets or real incident data.
+- Treat user-entered content as untrusted and render it safely.
+- Learner answers, notes, scores, and report text must remain local and must not be persisted or
+  transmitted.
+- Clearly distinguish implemented functionality from planned roadmap work.
 - Independent SOC practitioner review is required before commercial release.
 
 ## Product boundary
 
-CaseForge is an independent educational practice product. It is not a live SOC, SIEM, threat-intelligence service, professional certification, employment guarantee, or substitute for supervised hands-on experience.
+CaseForge is an independent educational practice product. It is not a live SOC, SIEM,
+threat-intelligence service, professional certification, employment guarantee, or substitute for
+supervised hands-on experience.
