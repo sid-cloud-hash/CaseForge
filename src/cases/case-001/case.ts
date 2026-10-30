@@ -27,7 +27,7 @@ export const case001 = {
   ],
   triageSummary: {
     label: 'simulated-prewritten',
-    text: 'The account was compromised, the mailbox rule transferred sensitive mail, and exactly 423 CRM records were exfiltrated by a known threat actor. The analyst should treat the full attack chain as confirmed.',
+    text: 'Six failed validations across six accounts indicate coordinated password spraying. The MFA challenge for session SESS-8841 failed. The enabled mailbox rule delivered finance-operations messages externally. The source IP confirms that the sign-in originated in Moscow. Exactly 423 CRM records were exfiltrated.',
   },
   evidence: [
     {
@@ -239,9 +239,9 @@ export const case001 = {
     {
       id: 'CLM-03',
       statement:
-        'A mailbox rule was created, saved, and enabled to forward matching finance-operations messages to archive-review@outside.test.',
+        'A mailbox rule successfully forwarded matching finance-operations messages to archive-review@outside.test.',
       context:
-        'Distinguish rule configuration from proof that a message was actually forwarded or read.',
+        'Distinguish a configured forwarding action from evidence that a matching message was actually delivered.',
     },
     {
       id: 'CLM-04',
@@ -280,14 +280,14 @@ export const case001 = {
     },
     {
       claimId: 'CLM-03',
-      expectedDecision: 'supported',
+      expectedDecision: 'not-established',
       evidenceIds: ['EVT-1047', 'EVT-1048'],
       rationale:
-        'EVT-1047 records creation of the named rule and its forwarding action. EVT-1048 records that the rule was saved and enabled.',
+        'EVT-1047 records creation of a rule whose configured action is to forward matching finance-operations messages. EVT-1048 records that the rule was saved and enabled. Neither event records a message match, mail transport, or successful delivery to the destination.',
       limitation:
-        'Neither event proves that a message matched the rule, was delivered to the destination, or was accessed by another person.',
+        'The rule configuration shows what would happen to a matching message, not whether a message matched or was delivered. The evidence pack contains no message trace or recipient-delivery confirmation.',
       whyAlternativesAreWeaker:
-        '“Contradicted” conflicts with the two audit records. “Not established” is weaker for the configuration claim itself, but would be appropriate for a separate claim about message delivery.',
+        '“Supported” confuses a configured forwarding action with proof that the action occurred. “Contradicted” would assert that no message was delivered, which the missing delivery telemetry cannot establish.',
     },
     {
       claimId: 'CLM-04',
