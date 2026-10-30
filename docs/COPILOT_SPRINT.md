@@ -1,64 +1,79 @@
 # CaseForge — Copilot Free Sprint
 
-**Purpose:** Use the available Copilot Free allowance on high-value, independently reviewable work. Do not generate code just to consume credits.
+**Purpose:** Use Copilot Free on high-value, independently reviewable implementation. Do not generate code merely to consume credits.
 
-## Important plan constraints
-The owner reports Copilot Free with 100% of the current allowance remaining, using the GitHub Copilot desktop app.
+## Plan and usage constraints
+- The owner reports Copilot Free, 100% of the current allowance remaining, using the GitHub Copilot desktop app.
+- Free includes a separate limited AI-credit allowance for chat/agent interactions. Its exact numerical credit balance must be checked in the user's own usage view; do not assume paid-plan quantities.
+- Model selection may be limited to Auto. Use the model selection actually shown by the app.
+- The owner expects the monthly reset on 1 November 2026. The current allowance resets at 00:00 UTC (05:30 IST) on that date.
+- Do not enable paid overages or incur additional charges. If included usage runs out, stop and resume after reset.
+- Use local repository sessions and a new worktree. Do not assume cloud agent availability on Free.
 
-- Copilot Free includes **2,000 inline code completions per month** and a separate, limited monthly allowance of GitHub AI Credits for chat and agent interactions.
-- The public GitHub plan documentation does not state a fixed numerical AI-credit allowance for Free. Check the account's usage dashboard/app display for the actual balance.
-- GitHub AI Credits are consumed by model interactions. Consumption varies with model and token volume; longer agent sessions can use more.
-- Free uses automatic model selection only. Do not assume paid-plan model selection, premium model access, or cloud-agent entitlement.
-- Included AI Credits reset at **00:00 UTC on the first day of each calendar month**. For the November 2026 reset, that is **05:30 IST on 1 November 2026**.
-- Do not set or enable an additional paid-usage budget for this sprint. If included credits are exhausted, stop and resume after the reset rather than incurring charges.
-- The Copilot desktop app is available on Free, and supports local repository sessions. Use the local environment; don't assume the paid Copilot cloud agent is available.
+## Current status
+- Sprint 0 architecture analysis is complete in GitHub issue #1.
+- Read docs/ARCHITECTURE.md and docs/IMPLEMENTATION_PLAN.md; the accepted choice is React + Vite + TypeScript, static Cloudflare Pages, local client-side grading, and no backend for MVP.
+- Start implementation from GitHub issue #2.
 
 ## Recommended app setup
-1. Open the GitHub Copilot desktop app and sign in to the GitHub account that can access `sid-cloud-hash/CaseForge`.
-2. Add/clone the private repository.
-3. Start with a **This computer / local** session, using a **new worktree** based on `main` if available. Avoid cloud mode for this Free-plan sprint.
-4. Use **Plan** mode for the first session and leave model selection on **Auto**.
-5. Keep tool permissions on Ask/Assisted. Do not enable unrestricted approvals for shell or destructive commands.
+1. Sign in to the Copilot desktop app using the GitHub account that can access sid-cloud-hash/CaseForge.
+2. Open/add the private CaseForge repository.
+3. Start a local session in a **new worktree** based on main.
+4. Select Plan mode and the model option available on Free (typically Auto).
+5. Keep tool permissions on Ask/Assisted. Do not grant unrestricted approval for shell or destructive commands.
 6. Review the plan before switching to implementation.
-7. Keep one major task per session. Do not run parallel sessions on overlapping files.
+7. Keep one major task per session; do not run overlapping sessions against the same files.
 
-## Sprint sequence
-### Session 1 — Repository assessment and architecture proposal
-- Start from GitHub issue [#1](https://github.com/sid-cloud-hash/CaseForge/issues/1).
-- Read `AGENTS.md` and all current `docs/` instructions.
-- Inspect the repository and identify that the committed repository may initially contain only documentation.
-- Compare a minimal static/SPA frontend, React + Vite, and Next.js.
-- Recommend the simplest stack that satisfies the approved MVP and deployment requirements.
-- Evaluate whether Supabase is genuinely required in MVP.
-- Produce a plan, data-flow diagram, security boundaries, testing setup, dependency list, and cost assumptions.
-- Do not implement code or make architecture choices final without owner approval.
+## Session 1 — Application foundation (Issue #2)
+- Read AGENTS.md, .github/copilot-instructions.md, docs/ARCHITECTURE.md, docs/IMPLEMENTATION_PLAN.md, docs/MVP_SCOPE.md, and docs/QUALITY_GATES.md.
+- Create React + Vite + TypeScript in the repository root.
+- Configure strict type checking, formatting/lint, Vitest/component tests, and one critical-path Playwright E2E suite in CI.
+- Build the accessible responsive app shell and design-token foundation.
+- Add GitHub Actions CI.
+- Update README with exact commands.
+- Do not add any backend, Supabase, database, authentication, analytics, payment, or AI provider.
+- Run checks and open a PR; do not merge.
 
-### Session 2 — Foundation
-After the owner approves the architecture:
-- Create a feature branch/worktree.
-- Scaffold the chosen app.
-- Configure formatting, lint, type-check, tests, and build.
-- Establish design tokens, responsive layout, accessibility conventions, and error handling.
-- Add a README with exact setup/test commands.
-- Run every configured check and open a pull request. Do not merge.
+## Session 2 — Case model and content validation (Issue #3)
+- Define typed case/evidence/claim/answer/rubric structures.
+- Draft the identity/SaaS synthetic case.
+- Add integrity tests for IDs, timestamps, chronology, evidence references, and scoring.
+- Mark the content as draft until reviewed by a qualified SOC practitioner.
 
-### Session 3 — First vertical slice
-After foundation review:
-- Implement one complete synthetic case.
-- Add evidence search/filter and detail views.
-- Add claim adjudication and evidence-linked rationale.
-- Add transparent scoring and a report builder/export.
-- Test case data, scoring, report export, and untrusted input handling.
-- Open a separate pull request. Do not merge.
+## Session 3 — Learner investigation and report (Issue #4)
+- Implement evidence exploration, claim adjudication, transparent local grading, evidence-linked feedback, and report export.
+- Add unit/component tests and a complete critical-path test.
+- Ensure local-only processing and no false claim of protected answer secrecy.
+
+## Session 4 — Quality and release candidate (Issue #5)
+- Run accessibility, responsive, security, content-validity, and browser checks.
+- Obtain independent SOC practitioner review.
+- Prepare a static Pages preview only after implementation and owner setup.
+- Do not publish the production service without explicit owner approval.
 
 ## Credit discipline
-- Use one good Plan-mode prompt rather than several exploratory chats.
-- Give Copilot the project documents rather than pasting long context repeatedly.
-- Use agent sessions for cohesive multi-file work. Use inline completions for targeted edits; remember the separate 2,000-completion monthly Free limit.
-- Monitor the AI-credit balance after each substantial agent session.
-- Do not create parallel agent sessions for the same repository files.
-- Stop when a task passes its acceptance criteria. Do not ask the agent to regenerate the entire application for stylistic preference.
-- Do not deliberately consume every last credit if it would reduce quality or prevent fixing a real defect. Zero leftover usage is not a product goal.
+- Use one high-quality Plan-mode prompt per issue, then implement the accepted plan.
+- Read repository instructions instead of repeatedly pasting context.
+- Use agent sessions for cohesive multi-file work; use inline completions for small edits.
+- Monitor usage after each major session.
+- Do not regenerate the entire app for cosmetic preference.
+- Stop when the issue acceptance criteria pass; retain allowance for fixing real defects.
 
-## First prompt
-Read `AGENTS.md`, `docs/PRODUCT_BRIEF.md`, `docs/MVP_SCOPE.md`, `docs/CASE_CONTENT_STANDARD.md`, `docs/SECURITY_BASELINE.md`, and `docs/QUALITY_GATES.md`. Inspect every existing repository file. In Plan mode only, assess the repository and propose the leanest maintainable architecture and implementation plan for the MVP. Compare static frontend, React + Vite, and Next.js; assess the need for Supabase; specify accessibility, test, security, deployment, and cost implications. Do not modify files, install dependencies, create a backend, or commit anything. Return a decision-ready proposal with explicit trade-offs and unresolved questions.
+## First implementation prompt
+Work on GitHub issue #2. Read AGENTS.md, .github/copilot-instructions.md, docs/ARCHITECTURE.md, docs/IMPLEMENTATION_PLAN.md, docs/MVP_SCOPE.md, and docs/QUALITY_GATES.md.
+
+Use Plan mode first. Implement only Phase 1 — Foundation from docs/IMPLEMENTATION_PLAN.md:
+- React + Vite + TypeScript strict setup in the repository root.
+- ESLint, Prettier, Vitest, React Testing Library, user-event, and a small Playwright critical-path test configured for CI.
+- Accessible responsive application shell and design-token foundation.
+- GitHub Actions CI for install, format, lint, typecheck, tests, and build.
+- README setup/development/test documentation.
+
+Constraints:
+- Work in a new local worktree/feature branch based on main.
+- No backend, Worker, Supabase, database, auth, analytics, payment processor, or live AI.
+- No user data persistence or network calls in the app.
+- Keep dependencies and bundle small; do not add a heavy UI kit.
+- Run actual checks and report output.
+- Create a pull request; do not merge it.
+- Do not alter the accepted architecture or expand scope.
