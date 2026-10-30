@@ -1,31 +1,55 @@
 # CaseForge — Architecture Decision Register
 
-**Status:** No production stack has been approved yet.
-
-Record each material architecture decision here. Do not treat an agent recommendation as an approved decision until the product owner accepts it.
+**Status:** Initial MVP architecture approved on 30 October 2026, subject to validation during implementation. Material changes require a new decision record and product-owner review.
 
 ## ADR-001 — Application framework and rendering
-- **Status:** Proposed / awaiting technical assessment.
-- **Decision needed:** Select the frontend framework, language, rendering strategy, and build tooling for a low-cost, maintainable MVP.
-- **Options to compare:** A lightweight static frontend, React with Vite, and a server-rendered framework such as Next.js.
-- **Evaluation criteria:** MVP complexity, accessibility, performance, deployment fit, developer ergonomics, security surface, maintenance burden, and total cost.
-- **Constraint:** Do not introduce a complex backend solely for the first static case.
+
+- **Status:** Accepted.
+- **Decision:** React + Vite + TypeScript, with TypeScript strict mode.
+- **Rationale:** The learner workflow contains coordinated evidence filtering, claim selection, grading states, feedback, and report generation. React provides a maintainable component/state model without requiring server-side rendering.
+- **Alternatives considered:** Plain HTML/CSS/JavaScript is simplest but becomes harder to structure and test as the workflow grows. Next.js adds server-rendering and framework complexity not justified by the no-account, single-case MVP.
+- **Constraints:** Start as one application; do not add a client router until multiple independently addressable routes are required. Keep dependencies minimal and pinned with a committed lockfile.
 
 ## ADR-002 — Backend and persistence
-- **Status:** Deferred until learner accounts or saved progress are justified.
-- **Decision needed:** Whether Supabase is needed for the first release or should remain a later-stage option.
-- **Constraint:** No user accounts, stored progress, or privileged API until a concrete data requirement and access model are approved.
+
+- **Status:** Accepted.
+- **Decision:** No database, user accounts, saved progress, or persistent learner data in MVP. Use one narrow Cloudflare Pages Function for deterministic claim grading and answer feedback.
+- **Rationale:** The current product scope does not need mutable user records. The browser can build and download a report locally. A server-side grading function keeps the answer-key source out of the ordinary browser build.
+- **Answer-oracle limitation:** A public, no-account grading endpoint can be queried repeatedly to infer expected labels or feedback. Keeping the key out of the static bundle discourages casual source inspection; it does not create exam-grade secrecy. This limitation is accepted only for a formative, openly available practice case. Do not use this model for paid instructor keys, high-stakes assessment, or certification.
+- **Future trigger:** Reconsider authentication, storage, or Supabase only when cloud saves, instructor access, learner records, or paid entitlements become approved requirements. Such a change requires an ownership, access-control, retention, deletion, and backup design.
 
 ## ADR-003 — Hosting and deployment
-- **Status:** Awaiting comparison.
-- **Decision needed:** Choose between available static hosting and a full-stack deployment path.
-- **Evaluation criteria:** Cost, supported framework, custom domain, build pipeline, environment variables/secrets, rollback, logs, and regional availability.
+
+- **Status:** Accepted for MVP, pending account setup and implementation verification.
+- **Decision:** Cloudflare Pages with GitHub integration; use Pages Functions for the grading route. Deploy preview builds for pull requests and production only from approved changes merged to `main`.
+- **Rationale:** Pages supports Git-based builds and pull-request preview deployments; Pages Functions run on the Workers platform. This keeps static assets and the small grading endpoint within one hosting project.
+- **Cost posture:** Start on the Cloudflare Free plan if current account eligibility and terms permit. Current published Workers Free limits include 100,000 requests/day and 10 ms CPU time per invocation. Recheck terms, commercial eligibility, and limits immediately before public launch.
+- **Alternatives:** GitHub Pages is static-only and would require a separately hosted grading endpoint. Vercel and Netlify are viable alternatives but are not selected for the initial cost/complexity target.
+- **Deployment constraints:** Use protected/least-privilege credentials. Never place server-only secrets or answer keys in Vite-exposed environment variables. Use GitHub Actions for quality checks; avoid creating a second competing deployment pipeline if Pages Git integration handles builds and previews.
 
 ## ADR-004 — Payments and commercial delivery
+
 - **Status:** Deferred.
-- **Decision needed:** Compare payment processor versus merchant-of-record options for an India-based seller serving international customers.
-- **Constraint:** No checkout or payment collection in MVP.
+- **Decision:** No checkout, subscription, paid access, or licence enforcement in the MVP.
+- **Rationale:** First validate learner value, case quality, and willingness to pay. Compare payment processor and merchant-of-record options for an India-based seller before launch.
+- **Constraint:** Do not display a working purchase action or imply planned content is available.
 
 ## ADR-005 — AI integration
-- **Status:** Excluded from MVP.
-- **Decision:** The MVP uses deterministic, reviewed educational feedback. Any later model integration requires a separate safety, privacy, cost, and evaluation decision.
+
+- **Status:** Accepted — excluded from MVP.
+- **Decision:** The first release uses deterministic, reviewed educational feedback. The fictional triage draft is prewritten and clearly labelled as simulated; it is not generated by a live model.
+- **Future trigger:** Any live model integration requires a separate cost, privacy, prompt-injection, evaluation, and safety review. Model output must not become authoritative incident evidence or scoring truth.
+
+## ADR-006 — Answer-key handling and grading endpoint
+
+- **Status:** Accepted with explicit limitation.
+- **Decision:** Public case evidence and claim wording are delivered as versioned static data. Expected labels, rubric rules, and rationale remain in server-side Pages Function modules and are not imported by frontend code. The endpoint accepts only bounded structured answers and allowed evidence IDs; it does not accept or store free-form report prose.
+- **Response:** Return score and claim-level explanations only after a complete submission. Validate case ID/version, schema, allowed labels, IDs, request size, HTTP method, and allowed origin. Do not log learner answers or report text.
+- **Abuse control:** Consider Cloudflare's approximate Rate Limiting API as defence in depth. It is not a strict global limit or a guarantee against a motivated user; document any IP-based processing in the privacy notice. Do not add invasive fingerprinting.
+- **Release boundary:** A public grader is an answer oracle. Keep the first case formative and free. Strong protection for paid or instructor-only keys requires a future entitlement/access design.
+
+## ADR-007 — Testing and quality
+
+- **Status:** Accepted.
+- **Decision:** TypeScript strict mode; lint and format checks; unit and component tests; Pages Function tests; production build; end-to-end tests; automated and manual accessibility checks; dependency and secret scanning.
+- **Constraint:** Use the actual package scripts and record command output. No skipped check may be described as passing. Do not declare WCAG conformance without a qualified audit.
