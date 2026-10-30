@@ -34,9 +34,9 @@ describe('Case 001 investigation workflow', () => {
     render(<Investigation onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
-    expect(
-      document.activeElement,
-    ).toBe(screen.getByRole('heading', { name: 'Explore the evidence pack.' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: 'Explore the evidence pack.' }),
+    );
     const search = screen.getByRole('searchbox', { name: 'Search evidence records' });
 
     await user.type(search, 'JOB-7712');
@@ -76,7 +76,9 @@ describe('Case 001 investigation workflow', () => {
 
     await user.click(screen.getAllByText('Why the other labels are weaker')[2]);
     expect(
-      screen.getByText(/“Supported” confuses a configured forwarding action with proof that the action occurred/i),
+      screen.getByText(
+        /“Supported” confuses a configured forwarding action with proof that the action occurred/i,
+      ),
     ).toBeInTheDocument();
   });
 

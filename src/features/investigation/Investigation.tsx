@@ -94,7 +94,11 @@ function downloadMarkdown(filename: string, markdown: string): void {
 
 function EvidenceDetail({ record }: { record: EvidenceRecord }) {
   return (
-    <article aria-live="polite" aria-labelledby="selected-evidence-title" className="evidence-detail">
+    <article
+      aria-live="polite"
+      aria-labelledby="selected-evidence-title"
+      className="evidence-detail"
+    >
       <div className="detail-heading">
         <div>
           <p className="detail-kicker">Selected evidence</p>
@@ -693,7 +697,9 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <p className="detail-kicker">
             Free formative case · {case001.id} · v{case001.version}
           </p>
-          <h1 id="investigation-title" tabIndex={-1}>{case001.title}</h1>
+          <h1 id="investigation-title" tabIndex={-1}>
+            {case001.title}
+          </h1>
           <p className="investigation-subtitle">{case001.scenario}</p>
         </div>
         <div className="case-status-stack">
@@ -877,7 +883,9 @@ export default function Investigation({ onBack }: InvestigationProps) {
       {step === 'report' && isSubmitted && (
         <div className="step-content">
           <p className="detail-kicker">Step 05 · Communicate the decision</p>
-          <h2 className="report-step-title" tabIndex={-1}>Build your analyst report.</h2>
+          <h2 className="report-step-title" tabIndex={-1}>
+            Build your analyst report.
+          </h2>
           <ReportBuilder
             decisions={decisions}
             draft={reportDraft}
