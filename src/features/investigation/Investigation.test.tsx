@@ -108,12 +108,8 @@ describe('Case 001 investigation workflow', () => {
       '<img src=x onerror=alert(1)>',
     );
     const escapedHtml = '\\\\<img src=x onerror=alert(1)\\\\>';
-    expect(
-      screen.getByRole('region', { name: 'Report preview' }),
-    ).toHaveTextContent(escapedHtml);
-    expect(
-      screen.getByRole('region', { name: 'Report preview' }).querySelector('img'),
-    ).toBeNull();
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(escapedHtml);
+    expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
     expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
   });
 });
