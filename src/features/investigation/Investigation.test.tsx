@@ -1,0 +1,88 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import Investigation from './Investigation';
+
+async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>) {
+  const labels = [
+    ['CLM-01', 'Supported'],
+    ['CLM-02', 'Contradicted'],
+    ['CLM-03', 'Not established'],
+    ['CLM-04', 'Not established'],
+    ['CLM-05', 'Not established'],
+  ];
+
+  for (const [claimId, label] of labels) {
+    const group = screen.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    await user.click(within(group).getByRole('button', { name: new RegExp(`^${label}`) }));
+  }
+}
+
+describe('Case 001 investigation workflow', () => {
+  it('shows the synthetic case brief and its learning objectives', () => {
+    render(<Investigation onBack={() => undefined} />);
+
+    expect(screen.getByText('Scenario briefing')).toBeInTheDocument();
+    expect(screen.getByText(/All people, organisations, systems, records, and events/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
+  });
+
+  it('allows evidence search and exposes record limitations', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search evidence records' });
+
+    await user.type(search, 'JOB-7712');
+
+    expect(screen.getByRole('button', { name: /EVT-1050/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /EVT-1051/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /EVT-1051/ }));
+    expect(screen.getByText(/eventual outcome after the supplied observation window/i)).toBeInTheDocument();
+  });
+
+  it('requires all five claims to be classified before revealing feedback', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+
+    expect(screen.getByText('Automated triage draft')).toBeInTheDocument();
+    expect(screen.queryByText(/Your label:/)).not.toBeInTheDocument();
+
+    const submit = screen.getByRole('button', { name: /Check my analysis/ });
+    expect(submit).toBeDisabled();
+
+    await submitExpectedDecisions(user);
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+
+    expect(screen.getByRole('heading', { name: 'Review the reasoning, not just the score.' })).toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
+  });
+
+  it('builds a local report preview with the learner\'s own reasoning', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+
+    await user.type(
+      screen.getByLabelText('Findings and rationale'),
+      'The records do not establish transfer completion.',
+    );
+
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      'The records do not establish transfer completion.',
+    );
+    expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
+  });
+});
