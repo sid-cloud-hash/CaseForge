@@ -1,50 +1,28 @@
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import App from './App';
 
-describe('CaseForge application shell', () => {
-  it('communicates the product purpose and current foundation status', () => {
+describe('CaseForge application', () => {
+  it('opens the first synthetic investigation with the evidence workspace', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Make every conclusion traceable.' }),
+      screen.getByRole('heading', { level: 1, name: 'Suspicious sign-in, confident AI' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Foundation preview')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'The investigation experience is in development. No practice case is available yet.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Case workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Evidence' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText(/fictional training data/i)).toBeInTheDocument();
+    expect(screen.getByText('EVT-1050')).toBeInTheDocument();
   });
 
-  it('provides named primary navigation to the approach and roadmap', async () => {
-    const user = userEvent.setup();
+  it('makes claim review and report builder available as separate workflow steps', () => {
     render(<App />);
-    const navigation = screen.getByRole('navigation', { name: 'Primary' });
 
-    await user.click(within(navigation).getByRole('link', { name: 'Approach' }));
-
-    expect(window.location.hash).toBe('#approach');
-    expect(
-      screen.getByRole('heading', { name: 'Evidence before confidence.' }),
-    ).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Roadmap' })).toHaveAttribute(
-      'href',
-      '#roadmap',
-    );
-  });
-
-  it('labels the learning loop as planned rather than available', () => {
-    render(<App />);
-    const workflow = screen.getByRole('complementary', { name: 'Planned investigation workflow' });
-
-    expect(within(workflow).getByText('Planned for later phases')).toBeInTheDocument();
-    expect(within(workflow).getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText('Phase 1 of 5')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Roadmap progress' })).toHaveAttribute(
-      'aria-valuenow',
-      '20',
-    );
+    expect(screen.getByRole('button', { name: 'Claim audit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report builder' })).toBeInTheDocument();
+    expect(screen.getByText(/not a secure exam/i)).toBeInTheDocument();
   });
 });
