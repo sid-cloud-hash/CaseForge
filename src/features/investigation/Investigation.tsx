@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { case001 } from '../../cases/case-001/case';
 import { gradeCase001 } from '../../cases/case-001/grading';
 import type { EvidenceDecision, EvidenceRecord } from '../../cases/case-001/types';
@@ -94,7 +94,7 @@ function downloadMarkdown(filename: string, markdown: string): void {
 
 function EvidenceDetail({ record }: { record: EvidenceRecord }) {
   return (
-    <article aria-labelledby="selected-evidence-title" className="evidence-detail">
+    <article aria-live="polite" aria-labelledby="selected-evidence-title" className="evidence-detail">
       <div className="detail-heading">
         <div>
           <p className="detail-kicker">Selected evidence</p>
@@ -412,6 +412,10 @@ function ResultsView({
                 <strong>Important limitation</strong>
                 <p>{answer.limitation}</p>
               </div>
+              <details className="feedback-alternatives">
+                <summary>Why the other labels are weaker</summary>
+                <p>{answer.whyAlternativesAreWeaker}</p>
+              </details>
               <div className="feedback-citations">
                 <span>Evidence used</span>
                 {answer.evidenceIds.map((evidenceId) => (
@@ -638,6 +642,17 @@ export default function Investigation({ onBack }: InvestigationProps) {
   const answeredCount = Object.keys(decisions).length;
   const result = isSubmitted ? gradeCase001(decisions) : null;
 
+  useEffect(() => {
+    const selector =
+      step === 'brief'
+        ? '#investigation-title'
+        : step === 'report'
+          ? '.report-step-title'
+          : '.step-content .step-intro h2';
+
+    document.querySelector<HTMLElement>(selector)?.focus();
+  }, [step]);
+
   function chooseDecision(claimId: string, decision: EvidenceDecision) {
     setDecisions((current) => ({ ...current, [claimId]: decision }));
     setIsSubmitted(false);
@@ -678,7 +693,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <p className="detail-kicker">
             Free formative case · {case001.id} · v{case001.version}
           </p>
-          <h1 id="investigation-title">{case001.title}</h1>
+          <h1 id="investigation-title" tabIndex={-1}>{case001.title}</h1>
           <p className="investigation-subtitle">{case001.scenario}</p>
         </div>
         <div className="case-status-stack">
@@ -725,7 +740,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
         <div className="brief-layout">
           <article className="brief-main">
             <p className="detail-kicker">Scenario briefing</p>
-            <h2>Start with what is known.</h2>
+            <h2 tabIndex={-1}>Start with what is known.</h2>
             <p>{case001.scenario}</p>
             <div className="objective-grid">
               {case001.learningObjectives.map((objective, index) => (
@@ -781,7 +796,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <div className="step-intro">
             <div>
               <p className="detail-kicker">Step 02 · Inspect the records</p>
-              <h2>Explore the evidence pack.</h2>
+              <h2 tabIndex={-1}>Explore the evidence pack.</h2>
               <p>
                 Search by event, identifier, actor, source, or limitation. Select a record to
                 inspect its fields.
@@ -807,7 +822,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <div className="step-intro">
             <div>
               <p className="detail-kicker">Step 03 · Challenge the triage</p>
-              <h2>Which statements survive scrutiny?</h2>
+              <h2 tabIndex={-1}>Which statements survive scrutiny?</h2>
               <p>
                 Choose one classification for each claim. You can revisit the evidence before
                 submitting.
@@ -862,7 +877,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
       {step === 'report' && isSubmitted && (
         <div className="step-content">
           <p className="detail-kicker">Step 05 · Communicate the decision</p>
-          <h2 className="report-step-title">Build your analyst report.</h2>
+          <h2 className="report-step-title" tabIndex={-1}>Build your analyst report.</h2>
           <ReportBuilder
             decisions={decisions}
             draft={reportDraft}
