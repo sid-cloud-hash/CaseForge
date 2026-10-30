@@ -15,6 +15,8 @@
   --color-status: #457255;
   --color-status-soft: #e4eee5;
   --color-focus: #175c97;
+  --color-warning: #8a4b0b;
+  --color-warning-bg: #f7ebd8;
 
   --font-body: 'Segoe UI', 'Helvetica Neue', sans-serif;
   --font-display: Georgia, 'Times New Roman', serif;
@@ -56,6 +58,8 @@
     --color-status: #9dc8a4;
     --color-status-soft: #293a2d;
     --color-focus: #8bc6ff;
+    --color-warning: #f3bd75;
+    --color-warning-bg: #3b2c1c;
     --shadow-card: 0 1.25rem 3.5rem rgb(0 0 0 / 20%);
   }
 }
