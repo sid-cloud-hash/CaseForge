@@ -16,39 +16,41 @@ A feature is not complete merely because the interface renders or an AI agent sa
 
 ## Gate 3 — Automated verification
 Run the checks that actually exist in the repository:
-- Formatting.
-- Lint.
-- Type checking.
-- Unit tests.
-- Integration tests where applicable.
+- Format and lint checks.
+- TypeScript type checking.
+- Unit and component tests.
+- Critical-path end-to-end test in CI.
 - Production build.
 
 Record command, result, and any skipped checks. Do not report a skipped check as passing.
 
-## Gate 4 — Product usability
+## Gate 4 — Product usability and accessibility
 - Core flow works start to finish.
 - Navigation and controls have meaningful labels.
 - Keyboard-only use is possible.
 - Focus is visible and predictable.
+- Feedback is announced to assistive technology.
 - Contrast and text sizing are readable.
-- Layout works at narrow and wide viewports.
+- Layout works at narrow and wide viewports, including zoom/reflow.
 - Reduced-motion preferences are respected.
 - No important action is a dead link or placeholder disguised as a working feature.
 
 ## Gate 5 — Security and privacy
-- Untrusted inputs are safely handled.
+- Untrusted inputs are safely handled and safely exported.
 - No secret is exposed in client bundles or repository history.
-- Authorization and data isolation are tested if applicable.
+- No unexpected network calls, analytics, cookies, or persistent learner data are added.
 - Third-party services and data collection match the approved privacy plan.
 
 ## Gate 6 — Cybersecurity content validity
 - Evidence timestamps and records are internally consistent.
 - Claim labels and answer explanations are independently reproducible.
 - Limitations and uncertainty are explicit.
-- Case pack is reviewed by a qualified practitioner before commercial release.
+- No evidence gap is misrepresented as proof of absence.
+- Case is reviewed by a qualified practitioner before commercial release.
 
 ## Gate 7 — Release review
 - Pull request is reviewed.
+- CI passes on the exact commit being merged.
 - Known issues are documented.
 - Version and change notes are prepared.
 - Rollback or recovery approach is known for production changes.
