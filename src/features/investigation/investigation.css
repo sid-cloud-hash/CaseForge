@@ -82,9 +82,9 @@
 }
 
 .draft-chip {
-  border-color: color-mix(in srgb, #b67b31 35%, var(--color-line));
-  color: color-mix(in srgb, #b67b31 82%, var(--color-ink));
-  background: color-mix(in srgb, #b67b31 9%, var(--color-surface));
+  border-color: var(--color-line-strong);
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
 }
 
 .privacy-chip {
@@ -918,13 +918,39 @@
 }
 
 .feedback-status.is-correct {
-  color: #286344;
-  background: #e3f1e8;
+  color: var(--color-status);
+  background: var(--color-status-soft);
 }
 
 .feedback-status.is-review {
-  color: #8b521a;
-  background: #f8eddc;
+  color: var(--color-accent-hover);
+  background: var(--color-accent-soft);
+}
+
+.feedback-alternatives {
+  margin-block: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+}
+
+.feedback-alternatives summary {
+  color: var(--color-ink);
+  font-size: 0.74rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.feedback-alternatives summary:hover {
+  color: var(--color-accent-hover);
+}
+
+.feedback-alternatives p {
+  margin: var(--space-3) 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.74rem;
+  line-height: 1.65;
 }
 
 .feedback-claim-id {
