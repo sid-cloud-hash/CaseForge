@@ -3,48 +3,39 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import App from './App';
 
-describe('CaseForge application shell', () => {
-  it('communicates the product purpose and current foundation status', () => {
+describe('CaseForge learner entry', () => {
+  it('explains the product purpose and presents the first synthetic case', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Make every conclusion traceable.' }),
+      screen.getByRole('heading', {
+        level: 1,
+        name: "Don't accept the summary. Verify the evidence.",
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Foundation preview')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'The investigation experience is in development. No practice case is available yet.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Draft content · Practitioner review pending')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start the free case/ })).toBeInTheDocument();
   });
 
-  it('provides named primary navigation to the approach and roadmap', async () => {
+  it('opens the investigation briefing from the primary call to action', async () => {
     const user = userEvent.setup();
     render(<App />);
-    const navigation = screen.getByRole('navigation', { name: 'Primary' });
 
-    await user.click(within(navigation).getByRole('link', { name: 'Approach' }));
+    await user.click(screen.getByRole('button', { name: /Start the free case/ }));
 
-    expect(window.location.hash).toBe('#approach');
-    expect(
-      screen.getByRole('heading', { name: 'Evidence before confidence.' }),
-    ).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Roadmap' })).toHaveAttribute(
-      'href',
-      '#roadmap',
-    );
+    expect(screen.getByRole('heading', { name: 'Suspicious sign-in, confident AI' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Investigation steps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
 
-  it('labels the learning loop as planned rather than available', () => {
+  it('returns to the overview using the CaseForge brand control', async () => {
+    const user = userEvent.setup();
     render(<App />);
-    const workflow = screen.getByRole('complementary', { name: 'Planned investigation workflow' });
 
-    expect(within(workflow).getByText('Planned for later phases')).toBeInTheDocument();
-    expect(within(workflow).getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText('Phase 1 of 5')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Roadmap progress' })).toHaveAttribute(
-      'aria-valuenow',
-      '20',
-    );
+    await user.click(screen.getByRole('button', { name: /Start the free case/ }));
+    await user.click(screen.getByRole('button', { name: 'CaseForge home' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: /Don't accept the summary/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   });
 });
