@@ -26,12 +26,16 @@ export function buildInvestigationReport(
     ? grading.results
         .map((result) => {
           const claim = casePackage.claims.find((item) => item.id === result.claimId);
+          const answer = casePackage.answerKey.find((item) => item.claimId === result.claimId);
           return [
             `### ${result.claimId}`,
             claim?.statement ?? 'Claim text unavailable.',
             `- Your assessment: ${getDecisionLabel(result.submittedDecision)}`,
             `- Expected classification: ${getDecisionLabel(result.expectedDecision)}`,
             `- Exercise result: ${result.correct ? 'Aligned with answer key' : 'Review required'}`,
+            `- Evidence IDs: ${answer?.evidenceIds.join(', ') ?? 'Not available'}`,
+            `- Rationale: ${answer?.rationale ?? 'Not available'}`,
+            `- Limitation: ${answer?.limitation ?? 'Not available'}`,
           ].join('\n');
         })
         .join('\n\n')
