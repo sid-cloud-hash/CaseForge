@@ -4,7 +4,7 @@
 
 CaseForge is an educational platform that teaches learners to evaluate AI-generated incident triage claims against synthetic evidence, separate facts from assumptions, and produce defensible investigation reports.
 
-> **Product status:** Early development. The repository currently contains product, architecture, security, and agent-working documentation. The application foundation has not yet been scaffolded.
+> **Product status:** Early development. Product/architecture documentation is in place; the React application foundation is the next implementation task.
 
 ## MVP direction
 
@@ -15,24 +15,22 @@ The first release is one complete, high-quality synthetic SOC investigation:
 3. Receive transparent, evidence-linked feedback.
 4. Write and export a synthetic-labelled Markdown investigation report.
 
-The MVP does not include accounts, cloud-saved progress, payments, analytics, a live AI provider, or real security telemetry.
+The MVP does not include accounts, cloud-saved progress, a backend, payments, analytics, a live AI provider, or real security telemetry.
 
 ## Approved technical direction
 
-- **Frontend:** React + Vite + TypeScript.
-- **Backend boundary:** One narrow Cloudflare Pages Function for deterministic claim grading.
-- **Hosting:** Cloudflare Pages using GitHub integration, with pull-request preview deployments.
-- **Persistence:** None for MVP. No Supabase/database required.
+- **Frontend:** React + Vite + TypeScript (strict).
+- **Hosting:** Static Cloudflare Pages using GitHub integration, with pull-request preview deployments.
+- **Backend/persistence:** None in MVP. No Supabase, database, Worker, or server API.
+- **Grading:** Deterministic client-side formative feedback. Expected answers are inspectable by design; this is not a secure exam.
 - **Reports:** Generated and downloaded locally in the browser.
-- **Testing:** TypeScript strict mode, lint/format, unit and component tests, Worker tests, end-to-end and accessibility checks before release.
-
-The answer key is kept outside browser-delivered assets. A public no-account grading endpoint can still be queried repeatedly; this is a learning exercise, not a secure examination. Do not sell high-stakes or instructor-only answer keys on this model.
+- **Testing:** TypeScript strict mode, format/lint, unit and component tests, a critical-path E2E test in CI, accessibility and security review before release.
 
 ## Repository map
 
 - `AGENTS.md` — shared instructions for coding agents.
 - `.github/copilot-instructions.md` — Copilot-specific rules.
-- `docs/PRODUCT_BRIEF.md` — product purpose, audience, and principles.
+- `docs/PRODUCT_BRIEF.md` — product purpose, audience, principles, and visual direction.
 - `docs/MVP_SCOPE.md` — first-release scope and definition of done.
 - `docs/ARCHITECTURE.md` — technical architecture and data boundaries.
 - `docs/ARCHITECTURE_DECISIONS.md` — accepted decisions and deferred questions.
@@ -44,7 +42,7 @@ The answer key is kept outside browser-delivered assets. A public no-account gra
 
 ## Development
 
-The application scaffold is not yet present. Once the foundation pull request is merged, follow the exact install, development, test, and build commands added to this README.
+The application scaffold is not yet present. Once the foundation pull request is reviewed and merged, follow the exact install, development, test, and build commands documented here.
 
 ## Working principles
 
@@ -52,7 +50,8 @@ The application scaffold is not yet present. Once the foundation pull request is
 - Read `AGENTS.md` and the relevant `docs/` before implementation.
 - Use synthetic data only.
 - Never claim a test passed unless it was actually run.
-- Never expose secrets or put private answer keys in the frontend bundle.
+- Never expose secrets or put real incident data in the repository.
+- Do not claim the client-side answer key is hidden or secure.
 - No feature is complete until its behaviour, accessibility, security, and tests have been reviewed.
 - Independent SOC practitioner review is required before commercial release.
 
