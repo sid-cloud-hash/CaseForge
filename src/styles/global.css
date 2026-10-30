@@ -771,11 +771,11 @@ textarea:focus-visible {
 .draft-chip {
   display: inline-flex;
   width: fit-content;
-  border: 1px solid color-mix(in srgb, #b67b31 35%, var(--color-line));
+  border: 1px solid var(--color-line-strong);
   border-radius: 99px;
   padding: 0.35rem 0.65rem;
-  color: #8a5a20;
-  background: #f8eddd;
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
   font-size: 0.65rem;
   font-weight: 750;
 }
