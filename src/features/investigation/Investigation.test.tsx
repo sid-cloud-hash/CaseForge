@@ -101,6 +101,16 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
       'The records do not establish transfer completion.',
     );
+
+    await user.clear(screen.getByLabelText('Findings and rationale'));
+    await user.type(
+      screen.getByLabelText('Findings and rationale'),
+      '<img src=x onerror=alert(1)>',
+    );
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      String.raw\`\\<img src=x onerror=alert(1)\\>\`,
+    );
+    expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
     expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
   });
 });
