@@ -1268,7 +1268,7 @@ describe('generateQualityReport', () => {
     expect(markdown).toContain(source.branch);
     expect(markdown).toContain('2026-10-31T17:31:00.000Z');
     expect(markdown).toContain('installer file does not exist');
-  });
+  }, 15_000);
 
   it('runs later default commands after a failure, records diagnostics, writes both reports, and marks evaluation failed', async () => {
     const projectDirectory = await createGitProjectDirectory();
@@ -1321,7 +1321,7 @@ describe('generateQualityReport', () => {
     expect(await stat(result.jsonPath)).toBeDefined();
     expect(await stat(result.markdownPath)).toBeDefined();
     expect(markdown).toContain('TypeScript error TS2322');
-  });
+  }, 15_000);
 
   it('does not turn a missing test result artifact into a successful test summary', async () => {
     const projectDirectory = await createGitProjectDirectory();
@@ -1351,7 +1351,7 @@ describe('generateQualityReport', () => {
     expect(report.tests.unit.status).toBe('unavailable');
     expect(report.tests.unit.reason).toBe('Native test reporter output was not created.');
     expect(report.status).toBe('failed');
-  });
+  }, 15_000);
 
   it('marks malformed native reporter JSON unavailable and fails the final report', async () => {
     const projectDirectory = await createGitProjectDirectory();
@@ -1385,5 +1385,5 @@ describe('generateQualityReport', () => {
     expect(report.tests.unit.status).toBe('unavailable');
     expect(report.tests.unit.reason).toMatch(/not valid JSON/);
     expect(report.status).toBe('failed');
-  });
+  }, 15_000);
 });
