@@ -58,7 +58,8 @@ function labelText(label: EvidenceDecision): string {
 }
 
 function escapeMarkdown(value: string): string {
-  return value
+  const escaped = value
+    .replaceAll('&', '&amp;')
     .replaceAll('\\', '\\\\')
     .replaceAll(String.fromCharCode(96), '\\' + String.fromCharCode(96))
     .replaceAll('*', '\\*')
@@ -70,6 +71,25 @@ function escapeMarkdown(value: string): string {
     .replaceAll('|', '\\|')
     .replaceAll('<', '\\<')
     .replaceAll('>', '\\>');
+
+  return escaped
+    .split(/\r\n?|\n/)
+    .map((line) => {
+      const leadingWhitespace = line.match(/^[\t ]*/)?.[0] ?? '';
+      const content = line.slice(leadingWhitespace.length);
+      const safeIndent = leadingWhitespace.replaceAll(' ', '&#32;').replaceAll('\t', '&#9;');
+
+      if (/^(?:#{1,6}(?:\s|$)|>|[-+]\s|~{3,}|[-=]{3,}\s*$)/.test(content)) {
+        return `${safeIndent}\\${content}`;
+      }
+
+      if (/^\d+[.)]\s/.test(content)) {
+        return `${safeIndent}${content.replace(/^(\d+)([.)])/, '$1\\$2')}`;
+      }
+
+      return `${safeIndent}${content}`;
+    })
+    .join('\n');
 }
 
 function safeFilename(value: string): string {

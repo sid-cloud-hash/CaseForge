@@ -45,3 +45,12 @@
 - **Status:** Accepted.
 - **Decision:** TypeScript strict mode; format/lint; unit and component tests; production build; a small critical-path E2E suite in CI; accessibility and security review; dependency and secret scanning.
 - **Constraint:** Use actual package scripts and record command output. No skipped check may be described as passing. Do not declare WCAG conformance without manual review.
+
+## ADR-008 — Windows desktop distribution
+- **Status:** Accepted at product-owner direction on 31 October 2026; implementation is gated on completion and review of Phase 5.
+- **Decision:** Add an optional Windows desktop distribution using Tauri 2 and its NSIS `CaseForge-Setup.exe` installer. Keep the existing React/Vite app and static Cloudflare Pages deployment as supported distribution targets.
+- **Rationale:** A native wrapper can provide one Windows installer while reusing the existing local frontend. Tauri's official Windows installer supports NSIS setup executables and uses the system-managed WebView2 Evergreen runtime by default.
+- **WebView2 trade-off:** Use the default `downloadBootstrapper` mode initially. The installer remains small, but needs an internet connection to install WebView2 on machines where the runtime is absent. Tauri documents an `offlineInstaller` option that adds approximately 127 MB to the installer; reconsider it only if offline installation is a validated requirement. Do not use a fixed bundled runtime without a separate security-update and size decision.
+- **Security and privacy constraints:** Bundle frontend assets locally; keep grading and report generation in the frontend; do not add backend services, accounts, analytics, payments, live AI, cloud persistence, updater, or native filesystem/shell permissions. Add no Tauri plugin unless a documented product need requires it. Any capability must be minimal and reviewed.
+- **Build and release:** Build the unsigned NSIS installer in Windows GitHub Actions and retain it as a CI artifact for review. Do not publish or deploy it. Code signing and public distribution require a later owner-approved release decision.
+- **Evidence:** [Tauri Windows installer documentation](https://v2.tauri.app/distribute/windows-installer/) describes the NSIS setup executable and WebView2 installation modes; [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) lists Microsoft C++ Build Tools and WebView2 for Windows development.
