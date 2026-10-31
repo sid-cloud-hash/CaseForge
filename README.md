@@ -20,6 +20,7 @@ The MVP has no backend, Worker, database, authentication, cloud-saved learner da
 - Playwright Chromium for browser smoke tests.
 - GitHub Actions for checks on pull requests and pushes to main.
 - Static Cloudflare Pages hosting is the planned deployment target; this repository does not configure deployment.
+- Optional Windows x64 desktop distribution through Tauri 2 and an unsigned NSIS installer artifact.
 
 ## Requirements
 
@@ -51,6 +52,12 @@ Playwright's browser installation is a one-time local setup. CI installs Chromiu
 
 To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run `npm run test:watch`. To serve the built site locally, run `npm run preview`.
 
+## Windows desktop build
+
+The desktop shell reuses the same application and bundled frontend; it does not add a backend or transmit learner data. On Windows, install the Microsoft C++ Build Tools and WebView2 runtime, then install Rust with rustup; the repository's `rust-toolchain.toml` pins Rust 1.98.1 and the x64 MSVC target. Use `npm run desktop:dev` for development or `npm run desktop:build` to create the x64 NSIS installer. The build targets Windows only. See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) for the native requirements.
+
+The Windows installer is unsigned and retained as a CI artifact for review; it is not a public release. The installer uses Tauri's WebView2 bootstrapper: installation needs an internet connection if the Microsoft WebView2 runtime is not already present. The installed application bundles its frontend locally, but manual offline-use verification remains outstanding.
+
 ## Project structure
 
 - `src/App.tsx` — accessible application overview and learner entry.
@@ -58,9 +65,11 @@ To format changed files, run `npx prettier --write <paths>`. To start Vitest in 
 - `src/features/investigation/` — evidence explorer, claim review, feedback, and report workflow.
 - `src/styles/` — design tokens and global responsive styles.
 - `src/test/` — shared test setup.
+- `src-tauri/` — minimal Tauri desktop shell, Windows bundle configuration, and Cargo lockfile.
 - `tests/e2e/` — Playwright browser smoke tests.
 - `docs/` — product, architecture, security, content, and quality guidance.
 - `.github/workflows/ci.yml` — continuous integration; no deployment step.
+- `.github/workflows/windows-installer.yml` — Windows installer build and CI artifact; no release or deployment step.
 
 ## Development collaboration
 
