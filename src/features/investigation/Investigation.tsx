@@ -190,7 +190,7 @@ function EvidenceExplorer({
             <p className="detail-kicker">Evidence pack</p>
             <h3 id="evidence-list-title">Records and audit events</h3>
           </div>
-          <span className="count-chip">
+          <span aria-live="polite" className="count-chip" role="status">
             {visibleRecords.length} / {case001.evidence.length}
           </span>
         </div>
@@ -224,7 +224,7 @@ function EvidenceExplorer({
           </label>
         </div>
 
-        <div aria-live="polite" className="evidence-list">
+        <div className="evidence-list">
           {visibleRecords.map((record) => (
             <button
               aria-current={selectedId === record.id ? 'true' : undefined}

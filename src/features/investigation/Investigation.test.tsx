@@ -83,6 +83,37 @@ describe('Case 001 investigation workflow', () => {
     ).toBeInTheDocument();
   });
 
+  it('clears decisions on retry and report notes on reset', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Try the case again/ }));
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    expect(screen.getByText('0 / 5 decisions')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check my analysis/ })).toBeDisabled();
+
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.type(screen.getByLabelText('Findings and rationale'), 'Temporary learner notes');
+    await user.click(screen.getByRole('button', { name: /Reset this practice case/ }));
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+
+    expect(screen.getByLabelText('Findings and rationale')).toHaveValue('');
+    expect(screen.queryByText('Temporary learner notes')).not.toBeInTheDocument();
+  });
+
   it("builds a local report preview with the learner's own reasoning", async () => {
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);

@@ -1,4 +1,39 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const expectedDecisions = [
+  ['CLM-01', 'Supported'],
+  ['CLM-02', 'Contradicted'],
+  ['CLM-03', 'Not established'],
+  ['CLM-04', 'Not established'],
+  ['CLM-05', 'Not established'],
+];
+
+async function submitExpectedDecisions(page: Page) {
+  for (const [claimId, label] of expectedDecisions) {
+    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+  }
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const [scrollWidth, viewportWidth] = await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    window.innerWidth,
+  ]);
+  expect(scrollWidth).toBeLessThanOrEqual(viewportWidth);
+}
+
+async function tabTo(page: Page, target: Locator) {
+  for (let attempts = 0; attempts < 100; attempts += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+    await page.keyboard.press('Tab');
+  }
+
+  throw new Error('Could not reach the requested control using keyboard navigation');
+}
 
 function contrastRatio(foreground: string, background: string): number {
   function luminance(color: string): number {
@@ -64,6 +99,40 @@ async function expectAccentContrast(page: Page) {
   }
 }
 
+async function expectMutedTextContrast(page: Page, colorScheme: string) {
+  const pairs = await page.evaluate(() => {
+    const backgrounds = [
+      '--color-canvas',
+      '--color-surface',
+      '--color-status-soft',
+      '--color-accent-soft',
+    ];
+
+    return backgrounds.map((backgroundToken) => {
+      const sample = document.createElement('span');
+      sample.style.color = 'var(--color-ink-soft)';
+      sample.style.backgroundColor = `var(${backgroundToken})`;
+      document.body.append(sample);
+
+      const style = getComputedStyle(sample);
+      const pair = {
+        name: `muted text on ${backgroundToken}`,
+        foreground: style.color,
+        background: style.backgroundColor,
+      };
+      sample.remove();
+      return pair;
+    });
+  });
+
+  for (const pair of pairs) {
+    expect(
+      contrastRatio(pair.foreground, pair.background),
+      `${pair.name} contrast should meet 4.5:1 in ${colorScheme} mode`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+}
+
 test('completes the Case 001 evidence-to-report journey on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
@@ -90,19 +159,7 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
 
   await page.getByRole('button', { name: /Continue to claim audit/ }).click();
 
-  const decisions = [
-    ['CLM-01', 'Supported'],
-    ['CLM-02', 'Contradicted'],
-    ['CLM-03', 'Not established'],
-    ['CLM-04', 'Not established'],
-    ['CLM-05', 'Not established'],
-  ];
-
-  for (const [claimId, label] of decisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-  }
-
+  await submitExpectedDecisions(page);
   await page.getByRole('button', { name: /Check my analysis/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
@@ -136,11 +193,128 @@ test('keeps the CaseForge overview usable at mobile width', async ({ page }) => 
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 375);
 });
 
+test('filters evidence, announces empty results, and recovers', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start the free case/ }).click();
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+
+  const search = page.getByRole('searchbox', { name: 'Search evidence records' });
+  const resultCount = page.getByRole('status');
+  await search.fill('no-such-record');
+  await expect(page.getByText(/No evidence matches that search/)).toBeVisible();
+  await expect(resultCount).toHaveText('0 / 14');
+
+  await search.clear();
+  const sourceFilter = page.getByRole('combobox', { name: 'Filter by source system' });
+  await sourceFilter.selectOption({ label: 'SaaS mailbox audit' });
+  await expect(page.getByRole('button', { name: /EVT-1047/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /EVT-1041/ })).toHaveCount(0);
+  await expect(resultCount).toHaveText('2 / 14');
+
+  await sourceFilter.selectOption('all');
+  await expect(resultCount).toHaveText('14 / 14');
+});
+
+test('completes the full learner journey using only the keyboard', async ({ page }) => {
+  const externalRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') {
+      externalRequests.push(request.url());
+    }
+  });
+  await page.goto('/');
+
+  const skipLink = page.getByRole('link', { name: 'Skip to content' });
+  await page.keyboard.press('Tab');
+  await expect(skipLink).toBeFocused();
+  await expect(skipLink).toBeVisible();
+  await page.keyboard.press('Enter');
+
+  const startButton = page.getByRole('button', { name: /Start the free case/ });
+  await tabTo(page, startButton);
+  await page.keyboard.press('Enter');
+
+  const beginButton = page.getByRole('button', { name: /Begin evidence review/ });
+  await tabTo(page, beginButton);
+  await page.keyboard.press('Enter');
+
+  const continueButton = page.getByRole('button', { name: /Continue to claim audit/ });
+  await tabTo(page, continueButton);
+  await page.keyboard.press('Enter');
+
+  for (const [claimId, label] of expectedDecisions) {
+    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    const decisionButton = group.getByRole('button', { name: new RegExp(`^${label}`) });
+    await tabTo(page, decisionButton);
+    await page.keyboard.press('Enter');
+  }
+
+  const submitButton = page.getByRole('button', { name: /Check my analysis/ });
+  await tabTo(page, submitButton);
+  await page.keyboard.press('Enter');
+
+  const reportButton = page.getByRole('button', { name: /Build your analyst report/ });
+  await tabTo(page, reportButton);
+  await page.keyboard.press('Enter');
+
+  const findings = page.getByLabel('Findings and rationale');
+  await tabTo(page, findings);
+  const learnerText = '<img src=x onerror=alert(1)> [click me](https://example.test) *bold*';
+  await page.keyboard.insertText(learnerText);
+  const escapedText = String.raw`\<img src=x onerror=alert(1)\> \[click me\](https://example.test) \*bold\*`;
+  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(escapedText);
+
+  const downloadButton = page.getByRole('button', { name: /Download Markdown/ });
+  await tabTo(page, downloadButton);
+  const downloadPromise = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('cf-001-analyst-report.md');
+
+  const downloadPath = await download.path();
+  if (!downloadPath) {
+    throw new Error('Expected the generated report download to be available for verification');
+  }
+  const markdown = await readFile(downloadPath, 'utf8');
+  expect(markdown).toContain(escapedText);
+  expect(markdown).toContain(
+    'This report is an educational artifact based on fictional synthetic evidence.',
+  );
+  expect(externalRequests).toEqual([]);
+  const persistence = await page.evaluate(() => ({
+    localStorage: window.localStorage.length,
+    sessionStorage: window.sessionStorage.length,
+    cookies: document.cookie,
+  }));
+  expect(persistence).toEqual({ localStorage: 0, sessionStorage: 0, cookies: '' });
+});
+
+test('completes the learner journey at 320px without horizontal page overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/');
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('button', { name: /Start the free case/ }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await submitExpectedDecisions(page);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await expectNoHorizontalOverflow(page);
+  await expect(page.getByRole('heading', { name: 'Build your analyst report.' })).toBeVisible();
+});
+
 test('keeps accent foreground contrast readable in light and dark themes', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
     await expectAccentContrast(page);
+    await expectMutedTextContrast(page, colorScheme);
 
     const primaryButton = page.getByRole('button', { name: /Start the free case/ });
     await primaryButton.hover();

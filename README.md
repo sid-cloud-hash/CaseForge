@@ -4,11 +4,11 @@
 
 CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Current status:** The React application foundation is in place. The investigation workflow and case content are planned for later phases; no practice case is currently available.
+> **Current status:** One synthetic, formative Case 001 investigation is implemented, including evidence review, claim feedback, and local Markdown report export. The case is still a draft pending independent SOC practitioner review.
 
 ## Approved product direction
 
-The planned MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers will be inspectable by design; the exercise is not a secure exam or professional certification.
+The MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers are inspectable by design; the exercise is not a secure exam or professional certification.
 
 The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments, analytics, live AI provider, or real security telemetry.
 
@@ -53,7 +53,9 @@ To format changed files, run `npx prettier --write <paths>`. To start Vitest in 
 
 ## Project structure
 
-- `src/App.tsx` — accessible application overview shell.
+- `src/App.tsx` — accessible application overview and learner entry.
+- `src/cases/case-001/` — synthetic case evidence, claims, answer key, and grading logic.
+- `src/features/investigation/` — evidence explorer, claim review, feedback, and report workflow.
 - `src/styles/` — design tokens and global responsive styles.
 - `src/test/` — shared test setup.
 - `tests/e2e/` — Playwright browser smoke tests.
