@@ -1,0 +1,95 @@
+name: Windows installer
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke-test Windows x64 installer
+    runs-on: windows-2025
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.98.1
+          target: x86_64-pc-windows-msvc
+          rust-src-dir: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the NSIS installer
+        run: npm run desktop:build
+
+      - name: Install and launch the packaged application
+        shell: pwsh
+        env:
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $bundleDirectory = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          $setupFiles = @(Get-ChildItem -Path $bundleDirectory -Filter "*-setup.exe" -File -Recurse)
+          if ($setupFiles.Count -ne 1) {
+            throw "Expected one NSIS setup executable, found $($setupFiles.Count)."
+          }
+
+          $artifactDirectory = Join-Path $env:GITHUB_WORKSPACE "artifacts"
+          New-Item -ItemType Directory -Path $artifactDirectory -Force | Out-Null
+          $installerPath = Join-Path $artifactDirectory "CaseForge-Setup-x64.exe"
+          Copy-Item -Path $setupFiles[0].FullName -Destination $installerPath
+
+          $installDirectory = Join-Path $env:RUNNER_TEMP "CaseForge"
+          $installerProcess = Start-Process -FilePath $installerPath -ArgumentList @("/S", "/D=$installDirectory") -Wait -PassThru
+          if ($installerProcess.ExitCode -ne 0) {
+            throw "Silent installer exited with code $($installerProcess.ExitCode)."
+          }
+
+          $applicationExecutables = @(Get-ChildItem -Path $installDirectory -Filter "*.exe" -File -Recurse | Where-Object { $_.BaseName -notlike "unins*" })
+          if ($applicationExecutables.Count -ne 1) {
+            throw "Expected one installed application executable, found $($applicationExecutables.Count)."
+          }
+
+          $applicationProcess = Start-Process -FilePath $applicationExecutables[0].FullName -PassThru
+          Start-Sleep -Seconds 8
+          $applicationProcess.Refresh()
+          if ($applicationProcess.HasExited) {
+            throw "The installed application exited during the startup smoke test with code $($applicationProcess.ExitCode)."
+          }
+          Stop-Process -Id $applicationProcess.Id -Force
+
+          $installer = Get-Item -Path $installerPath
+          $sha256 = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          @(
+            "## Windows installer artifact"
+            ""
+            "- Source commit: ``$env:SOURCE_COMMIT``"
+            "- Workflow run: $runUrl"
+            "- Installer: ``CaseForge-Setup-x64.exe``"
+            "- Size: $($installer.Length) bytes"
+            "- SHA-256: ``$sha256``"
+            "- Smoke test: silent install succeeded; installed application process remained running for 8 seconds."
+            "- Manual review still required for visual UI behavior and offline operation on a Windows machine."
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: CaseForge-Setup-x64
+          path: artifacts/CaseForge-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14

@@ -3,17 +3,19 @@
 **Purpose:** A repeatable build–test–review–fix cycle with GitHub Copilot as implementation agent and ChatGPT as independent product/engineering reviewer.
 
 **Repository:** `sid-cloud-hash/CaseForge`  
-**Current checkpoint:** Phases 1–4 (Issues #2–#4) are merged. Phase 5 QA is under review in [PR #11](https://github.com/sid-cloud-hash/CaseForge/pull/11); its initial CI run passed.
+**Current checkpoint:** Phases 1–5 (Issues #2–#5) are merged. Phase 6 Windows installer work is in progress under Issue #12; Issue #13 remains gated on a reviewed working desktop build and artifact.
 **Rule:** One implementation issue, one active feature branch/worktree, and one pull request at a time.
 
 ## Roles
 
 ### Product owner
+
 - Sets priorities and retains final approval for merges, production releases, paid services, and material product changes.
 - Provides an active Copilot desktop session when local implementation is needed.
 - Approves credentials, external spending, legal terms, and public launch.
 
 ### ChatGPT — architect and independent reviewer
+
 - Maintains product requirements, architecture decisions, issues, acceptance criteria, and quality gates.
 - Reviews actual PR diffs, changed files, comments, workflow runs, and test evidence.
 - Challenges security, privacy, case correctness, accessibility, performance, and product claims.
@@ -21,6 +23,7 @@
 - Recommends merge readiness; does not claim to have run local commands unless actually executed.
 
 ### GitHub Copilot — implementation agent
+
 - Works from one GitHub issue in a local worktree/feature branch.
 - Reads repository instructions and approved architecture first.
 - Plans, implements, runs local checks, and opens/updates a PR.
@@ -48,6 +51,7 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 ## Review checklist
 
 ### Scope and code
+
 - Correct repository, issue, base commit, and branch.
 - No unrelated refactor or unapproved scope expansion.
 - Existing instructions and documentation preserved.
@@ -55,18 +59,21 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 - No dead controls or misleading placeholder actions.
 
 ### Product and accessibility
+
 - Useful empty, loading, validation, error, success, reset, and retry states.
 - Responsive at narrow/mobile and wide/desktop viewports.
 - Keyboard operation, visible focus, semantic labels, and assistive-technology feedback.
 - Contrast, zoom/reflow, and reduced-motion behaviour reviewed.
 
 ### Security and privacy
+
 - No secrets, credentials, real customer telemetry, or personal logs committed.
 - No unexpected network calls, analytics, tracking, cookies, AI calls, or persistence.
 - User input rendered safely; exports use safe filenames and correctly encoded text.
 - Learner notes, answers, scores, and reports remain local in the MVP.
 
 ### Case integrity
+
 - Stable unique IDs, coherent UTC timestamps, fictional provenance, and limitations.
 - Every claim tests one proposition and cites exact evidence IDs.
 - Answer rationale is reproducible from the evidence.
@@ -75,6 +82,7 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 - Draft case content remains marked unreviewed until independent qualified SOC practitioner review.
 
 ### Test evidence
+
 - CI passes on the exact PR head SHA.
 - Test counts and skipped tests reported accurately.
 - Build succeeds and E2E exercises the changed flow.
@@ -93,14 +101,16 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 
 ## Current issue queue
 
-| Order | Issue | Deliverable | Dependency |
-|---|---|---|---|
-| Complete | #2 | React/Vite/TypeScript foundation and CI | Architecture |
-| Complete | #3 | Synthetic Case 001 model, content, answer key, integrity tests | #2 merged |
-| Complete | #4 | Evidence explorer, claim audit, local feedback, report export | #2 and #3 reviewed |
-| In progress | #5 | Technical, accessibility, security, content, and usability QA | #4 reviewed and merged |
+| Order       | Issue | Deliverable                                                     | Dependency                         |
+| ----------- | ----- | --------------------------------------------------------------- | ---------------------------------- |
+| Complete    | #2    | React/Vite/TypeScript foundation and CI                         | Architecture                       |
+| Complete    | #3    | Synthetic Case 001 model, content, answer key, integrity tests  | #2 merged                          |
+| Complete    | #4    | Evidence explorer, claim audit, local feedback, report export   | #2 and #3 reviewed                 |
+| Complete    | #5    | Technical, accessibility, security, content, and usability QA   | #4 reviewed and merged             |
+| In progress | #12   | Windows x64 Tauri application and NSIS installer artifact       | #11 reviewed and merged            |
+| Blocked     | #13   | Continuous Case Investigation Engine                            | Working #12 desktop build/artifact |
 
-Do not mark #5 complete until its QA report and corrections have met the review gate. Practitioner review remains necessary before commercial release. Windows desktop packaging (ADR-008) is a separate follow-up and must wait until the QA PR is reviewed and merged under the one-active-PR rule.
+Practitioner review remains necessary before commercial release. Do not start dependent Issue #13 until the Issue #12 desktop build and artifact are working, reviewed, and merged.
 
 ## Important tooling limitation
 
@@ -124,26 +134,34 @@ Do not mark #5 complete until its QA report and corrections have met the review 
 
 Readiness is recorded as evidence and remaining work, not as arbitrary percentage scores.
 
-| Area | Current evidence | Remaining work and verification | Readiness |
-|---|---|---|---|
-| Product completeness | One integrated synthetic investigation supports evidence review, claim feedback, and local report export. | Keep the single-case MVP boundary; consider further cases only after review and validated learner need. | Partial |
-| Functional correctness | The current learner journey, incomplete submission, retry, reset, search/filter recovery, and export have automated coverage. | Conduct representative learner testing and record friction before calling the workflow release-ready. | Automated path verified |
-| Architecture and maintainability | React, Vite, strict TypeScript, static build; no backend, accounts, analytics, or learner-data persistence. | Keep the owner-directed Windows desktop target behind the Phase 5 review gate; do not add infrastructure prematurely. | Within approved MVP |
-| UX and visual quality | Desktop, mobile, and dark-theme overviews were visually reviewed; full-flow 640px/320px reflow and light/dark contrast have automated checks. | Review with representative learners and test real browser zoom. | Partially verified |
-| Accessibility | Keyboard-only completion, focus progression, accessible control names, result announcements, reduced motion, zoom-equivalent reflow, and key contrast pairs are automated. | Screen-reader testing remains unperformed; do not claim WCAG conformance. | Partial |
-| Security and privacy | Browser E2E observed no external requests, cookies, or local/session storage; full and production dependency audits report no vulnerabilities after the minimatch security override. | Preserve these checks and review every future dependency override/update. | Automated checks clear; human review pending |
-| Training accuracy | Synthetic evidence chronology, cited answer-key records, uncertainty, and limitations were inspected; CF-001 remains labelled draft. | Obtain independent qualified SOC practitioner reproduction and review before commercial use. | Draft; external review pending |
-| Offline and installation | The product owner directed an optional Tauri 2 Windows desktop distribution; ADR-008 records the accepted direction and WebView2 trade-off. No desktop shell or installer exists yet. | After Phase 5 review and merge, implement a Windows NSIS setup executable and verify installation/runtime behaviour in a separate PR. | Planned; not implemented |
-| Testing and release reliability | Clean install, formatting, lint, type-check, 19 unit/component tests, 8 Chromium E2E tests, production build, and npm audits pass locally. | Require a green CI run on the final PR head; no production deployment is configured or authorized. | Local checks verified |
-| Documentation and maintainability | README describes the implemented case; this checkpoint and the QA report record current gates and blockers. | Update status after Phase 5 review; keep practitioner and accessibility review limits explicit. | Current state recorded |
+| Area                              | Current evidence                                                                                                                                                                       | Remaining work and verification                                                                                                                                                                          | Readiness                                    |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Product completeness              | One integrated synthetic investigation supports evidence review, claim feedback, and local report export.                                                                              | Keep the single-case MVP boundary; consider further cases only after review and validated learner need.                                                                                                  | Partial                                      |
+| Functional correctness            | The current learner journey, incomplete submission, retry, reset, search/filter recovery, and export have automated coverage.                                                          | Conduct representative learner testing and record friction before calling the workflow release-ready.                                                                                                    | Automated path verified                      |
+| Architecture and maintainability  | React, Vite, strict TypeScript, static build; no backend, accounts, analytics, or learner-data persistence.                                                                            | Keep the owner-directed Windows desktop target behind the Phase 5 review gate; do not add infrastructure prematurely.                                                                                    | Within approved MVP                          |
+| UX and visual quality             | Desktop, mobile, and dark-theme overviews were visually reviewed; full-flow 640px/320px reflow and light/dark contrast have automated checks.                                          | Review with representative learners and test real browser zoom.                                                                                                                                          | Partially verified                           |
+| Accessibility                     | Keyboard-only completion, focus progression, accessible control names, result announcements, reduced motion, zoom-equivalent reflow, and key contrast pairs are automated.             | Screen-reader testing remains unperformed; do not claim WCAG conformance.                                                                                                                                | Partial                                      |
+| Security and privacy              | Browser E2E observed no external requests, cookies, or local/session storage; full and production dependency audits report no vulnerabilities after the minimatch security override.   | Preserve these checks and review every future dependency override/update.                                                                                                                                | Automated checks clear; human review pending |
+| Training accuracy                 | Synthetic evidence chronology, cited answer-key records, uncertainty, and limitations were inspected; CF-001 remains labelled draft.                                                   | Obtain independent qualified SOC practitioner reproduction and review before commercial use.                                                                                                             | Draft; external review pending               |
+| Offline and installation          | Tauri 2 is configured to wrap the existing frontend; the Windows workflow is configured to build an unsigned x64 NSIS artifact and smoke-test silent installation and process startup. | Owner should inspect the artifact, verify the rendered UI and exercise the learner flow and report export without network access after installation. WebView2 may require network access during install. | Pending Windows CI and offline UI review     |
+| Testing and release reliability   | Clean install, formatting, lint, type-check, 19 unit/component tests, 8 Chromium E2E tests, production build, and npm audits pass locally.                                             | Require a green CI run on the final PR head; no production deployment is configured or authorized.                                                                                                       | Local checks verified                        |
+| Documentation and maintainability | README describes the implemented case; this checkpoint and the QA report record current gates and blockers.                                                                            | Update status after Phase 5 review; keep practitioner and accessibility review limits explicit.                                                                                                          | Current state recorded                       |
 
 ## Checkpoint — 31 October 2026
 
-- Latest `origin/main` used for Phase 5 is `19c9f7fba9f09432157aa3d2046267dff236ab75`. PR #10 was merged at this commit; its final main-branch CI run succeeded.
-- Issue #5 QA changes and the findings report are in [PR #11](https://github.com/sid-cloud-hash/CaseForge/pull/11). Initial CI run [41211324159](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41211324159) passed on commit `54488b6c676f71169a1a154059283ecaa45a348e`; any follow-up commit requires another green run.
+- Phase 5 QA changes and the findings report were merged in PR #11 at `7bb2fa19d54b8b55f872e866ccb1483d592ceafb`; the main-branch CI run [41220135580](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41220135580) succeeded.
 - This iteration hardens learner-authored Markdown against block-structure injection, adds a regression case for headings/lists/rules/indented code, and adds automated reduced-motion and 200%-zoom-equivalent coverage. The existing 320px full-flow check represents a 400%-zoom-equivalent viewport from a 1280px CSS viewport.
 - The previous `minimatch` advisory affected one development dependency through 12 npm audit records. The project now pins the transitive dependency to patched `11.0.1`; its supported Node range and ESM/CommonJS entry points match installed `10.2.6`. Full and production-only npm audits report zero vulnerabilities.
 - No qualified SOC practitioner or actual screen-reader review has occurred. CF-001 remains a draft. The automated suite is Chromium-only and does not establish WCAG conformance.
 - ADR-008 records the owner-directed Tauri 2 Windows installer as a separate follow-up. The documented default WebView2 bootstrapper is small but requires network access if the runtime is missing; Tauri documents an offline installer option adding about 127 MB.
-- No desktop installer was built, no production deployment occurred, and no production data collection was added.
-- **Next task:** review and merge the focused Phase 5 QA PR only after its exact-head CI succeeds; then implement the Tauri Windows installer under a separate issue/PR.
+- No production deployment occurred, and no production data collection was added.
+- **Next task:** complete the owner review of Issue #12's Windows installer artifact and offline behavior; only then proceed to dependent Issue #13.
+
+## Checkpoint — Windows installer implementation
+
+- Issue #12 is being implemented on a feature branch based on `origin/main` at `7bb2fa19d54b8b55f872e866ccb1483d592ceafb`.
+- The existing React app is reused inside a Tauri 2 Windows x64 NSIS installer. Native permissions are omitted because the app needs no Tauri commands or plugins.
+- The installer workflow is configured as build-only: it does not publish a GitHub Release or deploy the app. It is set to upload one unsigned installer executable and record its SHA-256, byte size, source commit, and run link.
+- Windows CI is configured to perform a silent install and check that the installed executable remains running for eight seconds. This does not prove a rendered GUI or offline flow; those still require owner review on Windows.
+- WebView2 uses the small download bootstrapper and may need internet access during installation if the runtime is missing.
+- No installer artifact or GitHub Actions result should be reported until the Windows workflow actually completes successfully on the PR head.

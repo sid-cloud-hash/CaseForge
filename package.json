@@ -7,12 +7,14 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "format:check": "prettier --check .github/workflows/ci.yml .prettierrc.json eslint.config.js index.html package.json playwright.config.ts README.md src tests tsconfig.json vite.config.ts",
+    "format:check": "prettier --check .github/workflows/ci.yml .github/workflows/windows-installer.yml .prettierrc.json eslint.config.js index.html package.json playwright.config.ts README.md src tests tsconfig.json vite.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --target x86_64-pc-windows-msvc --bundles nsis"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -21,6 +23,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.64.1",
+    "@tauri-apps/cli": "2.12.4",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.8",
