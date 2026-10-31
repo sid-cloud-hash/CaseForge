@@ -1,22 +1,42 @@
-const plannedFeatures = [
+import { useState } from 'react';
+import Investigation from './features/investigation/Investigation';
+
+type View = 'overview' | 'investigation';
+
+const principles = [
   {
     number: '01',
-    title: 'Inspect the evidence',
-    description: 'Work from a focused pack of clearly identified synthetic records.',
+    title: 'Interrogate the claim',
+    description:
+      'Treat confident triage as a hypothesis. Test each statement against the records before accepting its conclusion.',
   },
   {
     number: '02',
-    title: 'Challenge each claim',
-    description: 'Separate what the evidence supports from what remains uncertain.',
+    title: 'Trace it to evidence',
+    description:
+      'Inspect source events, compare timestamps, and keep every conclusion tied to a stable evidence identifier.',
   },
   {
     number: '03',
-    title: 'Explain your reasoning',
-    description: 'Build a concise report that keeps conclusions tied to their sources.',
+    title: 'Explain what remains unknown',
+    description:
+      'Separate observed facts from inference. Missing telemetry is a reason to investigate, not permission to guess.',
   },
 ];
 
 function App() {
+  const [view, setView] = useState<View>('overview');
+
+  function openInvestigation() {
+    setView('investigation');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function returnHome() {
+    setView('overview');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
   return (
     <div className="app-shell" id="top">
       <a className="skip-link" href="#main-content">
@@ -24,124 +44,161 @@ function App() {
       </a>
 
       <header className="site-header">
-        <a aria-label="CaseForge home" className="brand" href="#top">
+        <button
+          aria-label="CaseForge home"
+          className="brand brand-button"
+          onClick={returnHome}
+          type="button"
+        >
           <span aria-hidden="true" className="brand-mark">
             <span />
             <span />
             <span />
           </span>
           <span className="brand-name">CaseForge</span>
-        </a>
+        </button>
 
         <nav aria-label="Primary" className="primary-nav">
-          <a href="#approach">Approach</a>
-          <a href="#roadmap">Roadmap</a>
+          <button
+            aria-current={view === 'overview' ? 'page' : undefined}
+            onClick={returnHome}
+            type="button"
+          >
+            Overview
+          </button>
+          <a href="#method" onClick={() => setView('overview')}>
+            Method
+          </a>
+          <button
+            aria-current={view === 'investigation' ? 'page' : undefined}
+            onClick={openInvestigation}
+            type="button"
+          >
+            Open the lab
+          </button>
         </nav>
 
         <span className="header-status">
           <span aria-hidden="true" className="status-dot" />
-          Foundation preview
+          Synthetic training · No account
         </span>
       </header>
 
       <main id="main-content">
-        <section aria-labelledby="hero-title" className="hero">
-          <div className="hero-copy">
-            <p className="eyebrow">
-              <span className="eyebrow-line" />
-              Evidence-first practice
-            </p>
-            <h1 id="hero-title">Make every conclusion traceable.</h1>
-            <p className="hero-description">
-              CaseForge is a focused practice space for learning to question incident claims, follow
-              the evidence, and communicate what is—and isn’t—known.
-            </p>
-            <a className="text-link" href="#approach">
-              Explore the approach <span aria-hidden="true">↓</span>
-            </a>
-            <p className="scope-note">
-              The investigation experience is in development. No practice case is available yet.
-            </p>
-          </div>
-
-          <aside aria-label="Planned investigation workflow" className="workflow-card">
-            <div className="workflow-card-header">
-              <span className="workflow-icon" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              <div>
-                <p className="card-kicker">The learning loop</p>
-                <p className="card-heading">A clearer path from alert to reasoning</p>
+        {view === 'overview' ? (
+          <>
+            <section aria-labelledby="hero-title" className="hero">
+              <div className="hero-copy">
+                <p className="eyebrow">
+                  <span className="eyebrow-line" />
+                  Evidence-first SOC practice
+                </p>
+                <h1 id="hero-title">Don't accept the summary. Verify the evidence.</h1>
+                <p className="hero-description">
+                  CaseForge helps you practise the judgement between an alert and an incident
+                  conclusion: inspect the records, challenge each claim, and explain what the
+                  evidence can—and cannot—establish.
+                </p>
+                <div className="hero-actions">
+                  <button className="button-primary" onClick={openInvestigation} type="button">
+                    Start the free case <span aria-hidden="true">→</span>
+                  </button>
+                  <a className="text-link" href="#method">
+                    Explore the method <span aria-hidden="true">↓</span>
+                  </a>
+                </div>
+                <p className="scope-note">
+                  One synthetic practice case is available. It is a formative exercise, not a
+                  certification or a secure examination.
+                </p>
               </div>
-            </div>
 
-            <ol className="workflow-list">
-              {plannedFeatures.map((feature) => (
-                <li className="workflow-step" key={feature.number}>
-                  <span aria-hidden="true" className="step-number">
-                    {feature.number}
+              <aside aria-label="Case 001 preview" className="workflow-card">
+                <div className="workflow-card-header">
+                  <span aria-hidden="true" className="workflow-icon">
+                    <span />
+                    <span />
+                    <span />
                   </span>
                   <div>
-                    <h2>{feature.title}</h2>
-                    <p>{feature.description}</p>
+                    <p className="card-kicker">Case 001 · Identity and SaaS</p>
+                    <p className="card-heading">Suspicious sign-in, confident AI</p>
                   </div>
-                </li>
-              ))}
-            </ol>
-            <p className="planned-label">Planned for later phases</p>
-          </aside>
-        </section>
+                </div>
+                <div className="preview-metrics">
+                  <div>
+                    <strong>14</strong>
+                    <span>Evidence records</span>
+                  </div>
+                  <div>
+                    <strong>05</strong>
+                    <span>Claims to review</span>
+                  </div>
+                  <div>
+                    <strong>25</strong>
+                    <span>Minutes estimated</span>
+                  </div>
+                </div>
+                <div className="triage-preview">
+                  <span className="draft-chip">Prewritten simulation</span>
+                  <p>“Exactly 423 CRM records were exfiltrated.”</p>
+                  <small>Can the supplied evidence actually establish that?</small>
+                </div>
+                <p className="planned-label">Draft content · Practitioner review pending</p>
+              </aside>
+            </section>
 
-        <section aria-labelledby="approach-title" className="principles" id="approach">
-          <div className="section-intro">
-            <p className="eyebrow">
-              <span className="eyebrow-line" />A deliberate approach
-            </p>
-            <h2 id="approach-title">Evidence before confidence.</h2>
-          </div>
-          <p>
-            CaseForge is designed to help learners distinguish recorded facts, reasonable
-            inferences, and unknowns. The goal is careful practice—not a claim of professional
-            certification or real-world incident response.
-          </p>
-        </section>
+            <section aria-labelledby="method-title" className="method-section" id="method">
+              <div className="method-heading">
+                <div>
+                  <p className="eyebrow">
+                    <span className="eyebrow-line" />A deliberate approach
+                  </p>
+                  <h2 id="method-title">Evidence before confidence.</h2>
+                </div>
+                <p>
+                  A strong analyst does not repeat a machine-generated conclusion. They trace it to
+                  the underlying record, describe its limits, and retain uncertainty where the
+                  evidence is incomplete.
+                </p>
+              </div>
+              <div className="principle-grid">
+                {principles.map((principle) => (
+                  <article className="principle-card" key={principle.number}>
+                    <span>{principle.number}</span>
+                    <h3>{principle.title}</h3>
+                    <p>{principle.description}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
 
-        <section aria-labelledby="roadmap-title" className="roadmap" id="roadmap">
-          <div className="roadmap-heading">
-            <div>
-              <p className="eyebrow">
-                <span className="eyebrow-line" />
-                In progress
-              </p>
-              <h2 id="roadmap-title">Building the foundation</h2>
-            </div>
-            <span className="phase-label">Phase 1 of 5</span>
-          </div>
-          <div className="roadmap-content">
-            <p>
-              This preview establishes the accessible application shell and development tooling.
-              Synthetic case content, evidence review, scoring, and local report export are planned
-              for future phases.
-            </p>
-            <span
-              aria-label="Roadmap progress"
-              aria-valuemax={100}
-              aria-valuemin={0}
-              aria-valuenow={20}
-              className="progress-track"
-              role="progressbar"
-            >
-              <span />
-            </span>
-          </div>
-        </section>
+            <section aria-labelledby="case-title" className="case-promo">
+              <div>
+                <p className="eyebrow">
+                  <span className="eyebrow-line" />
+                  The first practice case
+                </p>
+                <h2 id="case-title">From suspicious activity to a defensible report.</h2>
+                <p>
+                  Review failed sign-ins, an approved MFA event, a mailbox rule, and a CRM export
+                  job. Decide what is supported, contradicted, or not established, then build a
+                  report that preserves the gaps.
+                </p>
+              </div>
+              <button className="button-primary" onClick={openInvestigation} type="button">
+                Open Case 001 <span aria-hidden="true">↗</span>
+              </button>
+            </section>
+          </>
+        ) : (
+          <Investigation onBack={returnHome} />
+        )}
       </main>
 
       <footer className="site-footer">
         <span>CaseForge</span>
-        <p>Independent educational practice. Synthetic learning material only.</p>
+        <p>Independent educational practice · Fictional synthetic evidence only</p>
       </footer>
     </div>
   );

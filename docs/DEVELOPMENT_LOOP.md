@@ -3,7 +3,7 @@
 **Purpose:** A repeatable build–test–review–fix cycle with GitHub Copilot as implementation agent and ChatGPT as independent product/engineering reviewer.
 
 **Repository:** `sid-cloud-hash/CaseForge`  
-**Current checkpoint:** Phase 1 merged. Phase 2 / Issue #3 is next.  
+**Current checkpoint:** Phases 1 and 2 are merged. Phase 3–4 / Issue #4 is in open PR #10; Phase 5 / Issue #5 is gated on its review and merge.
 **Rule:** One implementation issue, one active feature branch/worktree, and one pull request at a time.
 
 ## Roles
@@ -96,11 +96,11 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 | Order | Issue | Deliverable | Dependency |
 |---|---|---|---|
 | Complete | #2 | React/Vite/TypeScript foundation and CI | Architecture |
-| Next | #3 | Synthetic Case 001 model, content, answer key, integrity tests | #2 merged |
-| Next | #4 | Evidence explorer, claim audit, local feedback, report export | #2 and #3 reviewed |
-| Later | #5 | Technical, accessibility, security, content, and usability QA | #4 reviewed |
+| Complete | #3 | Synthetic Case 001 model, content, answer key, integrity tests | #2 merged |
+| In review | #4 | Evidence explorer, claim audit, local feedback, report export | #2 and #3 reviewed |
+| Blocked | #5 | Technical, accessibility, security, content, and usability QA | #4 reviewed and merged |
 
-Do not begin #4 against unreviewed case structures. Practitioner review remains necessary before commercial release.
+Do not mark #5 complete until #4 has met its review gate and merged. Practitioner review remains necessary before commercial release.
 
 ## Important tooling limitation
 
@@ -119,3 +119,31 @@ Do not begin #4 against unreviewed case structures. Practitioner review remains 
 - No production deployment is configured.
 - Issue #3 is the next implementation task.
 - The first case and its answer key still require independent SOC practitioner review before commercial release.
+
+## Evidence-based product scorecard — 31 October 2026
+
+Readiness is recorded as evidence and remaining work, not as arbitrary percentage scores.
+
+| Area | Current evidence | Remaining work and verification | Readiness |
+|---|---|---|---|
+| Product completeness | One integrated synthetic investigation supports evidence review, claim feedback, and local report export. | Keep the single-case MVP boundary; consider further cases only after review and validated learner need. | Partial |
+| Functional correctness | The current learner journey, incomplete submission, retry, reset, search/filter recovery, and export have automated coverage. | Conduct representative learner testing and record friction before calling the workflow release-ready. | Automated path verified |
+| Architecture and maintainability | React, Vite, strict TypeScript, static build; no backend, accounts, analytics, or learner-data persistence. | Keep later PWA work behind QA and an architecture decision; do not add infrastructure prematurely. | Within approved MVP |
+| UX and visual quality | Desktop journey and 320px reflow are browser-tested; light/dark accent and muted-text pairs have contrast regression checks. | Review with learners; test browser zoom and actual assistive technology. | Partially verified |
+| Accessibility | Keyboard-only completion, focus progression, accessible control names, result announcements, and key contrast pairs are automated. | Screen-reader and zoom/reflow checks remain unperformed; do not claim WCAG conformance. | Partial |
+| Security and privacy | Browser E2E observed no external requests, cookies, or local/session storage; production dependency audit found no vulnerabilities. | Resolve or explicitly accept the 12 moderate development-tool advisories through a separately reviewed dependency update. | Runtime clear; dev-tool follow-up |
+| Training accuracy | Synthetic evidence chronology, cited answer-key records, uncertainty, and limitations were inspected; CF-001 remains labelled draft. | Obtain independent qualified SOC practitioner reproduction and review before commercial use. | Draft; external review pending |
+| Offline and installation | The user-directed PWA is a future distribution target; no manifest or service worker exists. | After Phase 5, record the PWA architecture decision and verify install, offline startup, case access, updates, and exports. | Not implemented |
+| Testing and release reliability | Clean install, formatting, lint, type-check, 19 unit/component tests, 6 Chromium E2E tests, and production build pass on the current code commit. | Require a green CI run on the final PR head; no production deployment is configured or authorized. | CI verified |
+| Documentation and maintainability | README now describes the implemented case; this checkpoint records current gates and blockers. | Update status again after PR #10 review and Phase 5; keep practitioner and accessibility review limits explicit. | Current state recorded |
+
+## Checkpoint — 31 October 2026
+
+- Latest `origin/main` used as the PR base was `5e000e6da87cbf9588d9ce6e53a68a28ec7ab134`.
+- PR #10 remains open and unmerged. Its QA iteration is on `feat/investigation-lab`; code commit `d995a74f7c93e7cb3f5ca484015a4b141b5061a7` passed [GitHub Actions run 41207330678](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41207330678).
+- The hosted run passed formatting, lint, type-check, 19 unit/component tests, 6 Chromium E2E tests, and production build. Bundle output: HTML 0.65 kB (0.38 kB gzip), CSS 32.20 kB (6.32 kB gzip), JavaScript 265.74 kB (81.03 kB gzip).
+- QA improvements cover keyboard-only completion/export, empty and filtered evidence searches, retry/reset state, privacy checks, and full-flow layout at 320px. The shared light-theme muted-text token was darkened after measuring 3.27:1 on the canvas; the new tested pairs meet at least 4.90:1 on the checked light surfaces.
+- `npm ci` and `npm audit --omit=dev` pass. Full `npm audit` reports 12 moderate findings in development tooling (including the ESLint/minimatch dependency chain), with no high or critical findings. `npm audit fix --dry-run` proposes a breaking downgrade to `typescript-eslint@8.14.0`; no automatic dependency change was applied.
+- Issue #5 remains blocked by its stated dependency on review and merge of #4. The work above is preliminary QA of the open PR, not completion of the independent QA phase.
+- No qualified practitioner or independent screen-reader review has occurred. CF-001 remains a draft. No PWA/offline installation has been implemented or verified, and no deployment was performed.
+- **Next task:** product-owner review of PR #10. After it is reviewed and merged, complete Issue #5 in its own focused QA PR; then make a recorded architecture decision and plan PWA implementation.
