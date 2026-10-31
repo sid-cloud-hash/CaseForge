@@ -3,7 +3,7 @@
 **Purpose:** A repeatable build–test–review–fix cycle with GitHub Copilot as implementation agent and ChatGPT as independent product/engineering reviewer.
 
 **Repository:** `sid-cloud-hash/CaseForge`  
-**Current checkpoint:** Phases 1–4 (Issues #2–#4) are merged. Phase 5 / Issue #5 QA is ready for focused PR review on branch `phase-5-quality-assurance`.
+**Current checkpoint:** Phases 1–4 (Issues #2–#4) are merged. Phase 5 QA is under review in [PR #11](https://github.com/sid-cloud-hash/CaseForge/pull/11); its initial CI run passed.
 **Rule:** One implementation issue, one active feature branch/worktree, and one pull request at a time.
 
 ## Roles
@@ -140,7 +140,7 @@ Readiness is recorded as evidence and remaining work, not as arbitrary percentag
 ## Checkpoint — 31 October 2026
 
 - Latest `origin/main` used for Phase 5 is `19c9f7fba9f09432157aa3d2046267dff236ab75`. PR #10 was merged at this commit; its final main-branch CI run succeeded.
-- Issue #5 QA changes and the findings report are on the `phase-5-quality-assurance` branch for focused PR review.
+- Issue #5 QA changes and the findings report are in [PR #11](https://github.com/sid-cloud-hash/CaseForge/pull/11). Initial CI run [41211324159](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41211324159) passed on commit `54488b6c676f71169a1a154059283ecaa45a348e`; any follow-up commit requires another green run.
 - This iteration hardens learner-authored Markdown against block-structure injection, adds a regression case for headings/lists/rules/indented code, and adds automated reduced-motion and 200%-zoom-equivalent coverage. The existing 320px full-flow check represents a 400%-zoom-equivalent viewport from a 1280px CSS viewport.
 - The previous `minimatch` advisory affected one development dependency through 12 npm audit records. The project now pins the transitive dependency to patched `11.0.1`; its supported Node range and ESM/CommonJS entry points match installed `10.2.6`. Full and production-only npm audits report zero vulnerabilities.
 - No qualified SOC practitioner or actual screen-reader review has occurred. CF-001 remains a draft. The automated suite is Chromium-only and does not establish WCAG conformance.

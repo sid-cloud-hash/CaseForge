@@ -6,7 +6,7 @@
 
 **Branch:** `phase-5-quality-assurance`
 
-**Disposition:** Automated QA and the in-scope corrections are complete. Human review and CI on the eventual PR head remain pending.
+**Disposition:** Automated QA and the in-scope corrections are complete. Local checks and the initial PR-head CI run succeeded; human review remains pending. Any later commit must also pass CI on its exact head.
 
 ## Findings
 
@@ -82,6 +82,6 @@ Production build output:
 
 - A qualified SOC practitioner must independently reproduce and review the case and answer key before commercial use.
 - Screen-reader behavior, Firefox/WebKit, and real-device testing remain unverified.
-- GitHub Actions has not yet run on the eventual QA PR head; its exact-head result remains a merge gate.
+- GitHub Actions run [41211324159](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41211324159) passed on initial PR commit `54488b6c676f71169a1a154059283ecaa45a348e`. Every subsequent PR head must also pass CI before merge.
 - ADR-008 records the owner-directed Tauri 2 Windows installer as a separate follow-up after this QA PR is reviewed and merged. The selected initial NSIS mode uses Tauri's small WebView2 download bootstrapper and therefore needs network access if WebView2 is absent. Tauri documents an offline installer option adding approximately 127 MB. No installer was built or distributed in this QA phase.
 - No production deployment was performed.
