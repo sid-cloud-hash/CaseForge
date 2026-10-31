@@ -34,12 +34,23 @@ jobs:
         run: npm ci
 
       - name: Build the NSIS installer
-        run: npm run desktop:build
+        id: desktop-build
+        shell: pwsh
+        run: |
+          $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+          npm run desktop:build
+          $exitCode = $LASTEXITCODE
+          $stopwatch.Stop()
+          "duration-ms=$($stopwatch.ElapsedMilliseconds)" | Add-Content -Path $env:GITHUB_OUTPUT
+          if ($exitCode -ne 0) {
+            exit $exitCode
+          }
 
       - name: Install and launch the packaged application
+        id: installer-smoke
         shell: pwsh
         env:
-          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_COMMIT: ${{ github.sha }}
         run: |
           $bundleDirectory = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
           $setupFiles = @(Get-ChildItem -Path $bundleDirectory -Filter "*-setup.exe" -File -Recurse)
@@ -73,7 +84,9 @@ jobs:
 
           $installer = Get-Item -Path $installerPath
           $sha256 = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash
+          $signatureStatus = (Get-AuthenticodeSignature -FilePath $installerPath).Status.ToString()
           $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          "signature-status=$signatureStatus" | Add-Content -Path $env:GITHUB_OUTPUT
           @(
             "## Windows installer artifact"
             ""
@@ -85,6 +98,28 @@ jobs:
             "- Smoke test: silent install succeeded; installed application process remained running for 8 seconds."
             "- Manual review still required for visual UI behavior and offline operation on a Windows machine."
           ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Run quality evaluation with this Windows installer
+        if: always()
+        shell: pwsh
+        env:
+          CASEFORGE_INSTALLER_PATH: artifacts\CaseForge-Setup-x64.exe
+          CASEFORGE_INSTALLER_SOURCE_COMMIT: ${{ github.sha }}
+          CASEFORGE_INSTALLER_WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CASEFORGE_INSTALLER_SIGNATURE_STATUS: ${{ steps.installer-smoke.outputs.signature-status }}
+          CASEFORGE_DESKTOP_BUILD_STATUS: ${{ steps.desktop-build.outcome }}
+          CASEFORGE_DESKTOP_BUILD_DURATION_MS: ${{ steps.desktop-build.outputs.duration-ms }}
+          CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: ${{ steps.installer-smoke.outcome }}
+        run: npm run quality:report
+
+      - name: Upload Windows quality reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: caseforge-windows-quality-report
+          path: artifacts/quality/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v7

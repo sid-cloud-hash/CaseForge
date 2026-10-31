@@ -644,7 +644,7 @@ function ReportBuilder({
             </div>
             <span className="draft-chip">Synthetic</span>
           </div>
-          <pre>{markdown}</pre>
+          <pre tabIndex={0}>{markdown}</pre>
         </section>
       </div>
 

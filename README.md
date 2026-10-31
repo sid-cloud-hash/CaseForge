@@ -50,6 +50,24 @@ npm run build
 
 Playwright's browser installation is a one-time local setup. CI installs Chromium and its Linux system dependencies with `npx playwright install --with-deps chromium`.
 
+Run the complete evidence-driven evaluation and generate JSON and Markdown reports:
+
+```sh
+npm run quality:report
+```
+
+The report runner repeats the required checks, including dependency audits,
+accessibility scans, Cargo formatting/metadata checks, and the production
+build. Each run writes `quality-report.json` and `quality-report.md` under a
+unique `artifacts/quality/` directory; generated files are ignored by Git.
+CI uploads these reports. A Windows installer is measured only when the
+current workflow explicitly supplies the artifact it just built; no historical
+installer is substituted. See
+[docs/QUALITY_IMPROVEMENT.md](docs/QUALITY_IMPROVEMENT.md) for the scorecard,
+baseline method, improvement ledger, and limitations, and
+[docs/LEARNER_FEEDBACK_PROTOCOL.md](docs/LEARNER_FEEDBACK_PROTOCOL.md) for
+voluntary human feedback guidance.
+
 To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run `npm run test:watch`. To serve the built site locally, run `npm run preview`.
 
 ## Windows desktop build

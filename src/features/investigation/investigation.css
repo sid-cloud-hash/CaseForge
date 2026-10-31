@@ -1152,6 +1152,11 @@
   overflow-wrap: anywhere;
 }
 
+.report-preview pre:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
 .report-footer-actions {
   display: flex;
   justify-content: flex-end;

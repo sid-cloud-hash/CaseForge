@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'node_modules', 'playwright-report', 'test-results'],
+    ignores: ['dist', 'node_modules', 'playwright-report', 'test-results', 'src-tauri/target'],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -27,6 +27,12 @@ export default tseslint.config(
   },
   {
     files: ['vite.config.ts', 'playwright.config.ts'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
     },

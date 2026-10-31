@@ -16,13 +16,24 @@ A feature is not complete merely because the interface renders or an AI agent sa
 
 ## Gate 3 — Automated verification
 Run the checks that actually exist in the repository:
+- `npm run quality:report` for the unified JSON/Markdown evaluation; its
+  nonzero exit means a required check failed or evidence was incomplete.
 - Format and lint checks.
 - TypeScript type checking.
 - Unit and component tests.
 - Critical-path end-to-end test in CI.
+- axe accessibility scans of the overview and core Case 001 stages in CI.
+- Full and production-only dependency audits.
+- Cargo formatting and locked metadata validation where Rust is available.
 - Production build.
 
 Record command, result, and any skipped checks. Do not report a skipped check as passing.
+The quality report is generated beneath the ignored `artifacts/quality/`
+directory and uploaded by CI. It records its source commit, branch, timestamp,
+command diagnostics, test names/counts, build assets, audits, accessibility
+findings, optional fresh Windows installer metadata, and explicit manual
+limitations. An absent installer or unperformed manual check is unavailable or
+not verified, never inferred from an older artifact.
 
 ## Gate 4 — Product usability and accessibility
 - Core flow works start to finish.
@@ -39,6 +50,7 @@ Record command, result, and any skipped checks. Do not report a skipped check as
 - Untrusted inputs are safely handled and safely exported.
 - No secret is exposed in client bundles or repository history.
 - No unexpected network calls, analytics, cookies, or persistent learner data are added.
+- Automated axe results are reported with severity; they do not establish WCAG conformance.
 - Third-party services and data collection match the approved privacy plan.
 
 ## Gate 6 — Cybersecurity content validity

@@ -1,24 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectedDecisions, submitExpectedDecisions } from './helpers';
 
 declare global {
   interface Window {
     __caseForgeObjectUrlAudit?: { created: string[]; revoked: string[] };
-  }
-}
-
-const expectedDecisions = [
-  ['CLM-01', 'Supported'],
-  ['CLM-02', 'Contradicted'],
-  ['CLM-03', 'Not established'],
-  ['CLM-04', 'Not established'],
-  ['CLM-05', 'Not established'],
-];
-
-async function submitExpectedDecisions(page: Page) {
-  for (const [claimId, label] of expectedDecisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
   }
 }
 
@@ -301,6 +287,12 @@ test('completes the full learner journey using only the keyboard', async ({ page
   await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
     String.raw` \- 423 records transferred`,
   );
+
+  const reportPreview = page.getByRole('region', { name: 'Report preview' }).locator('pre');
+  await tabTo(page, reportPreview);
+  await expect(reportPreview).toBeFocused();
+  await expect(reportPreview).toHaveCSS('outline-style', 'solid');
+  await expect(reportPreview).toHaveCSS('outline-width', '3px');
 
   const downloadButton = page.getByRole('button', { name: /Download Markdown/ });
   await tabTo(page, downloadButton);
