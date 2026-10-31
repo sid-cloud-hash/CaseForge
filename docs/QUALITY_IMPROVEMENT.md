@@ -110,10 +110,16 @@ numeric scores:
   production build. It records an 8/8 axe scan result with zero findings at
   every severity. The report measured HTML 664/394, CSS 32,296/6,327, and
   JavaScript 266,079/80,418 raw/gzip bytes; the current web build took 3,755 ms.
-  The local report reflects the dirty implementation worktree; exact PR-head
-  Linux and Windows results, including the fresh installer, are pending.
-- **Decision:** Local evidence supports accepting the lint and evaluation
-  hypothesis; final acceptance awaits exact-PR-head CI.
+  Exact PR-head checks passed on commit `a2f6a3309b5e77a2e0cbddf3e2b7188b7f942061`:
+  [Linux CI](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41229049872)
+  and [Windows installer CI](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41229049907)
+  each report 59/59 unit/component tests, 16/16 Chromium tests, and zero axe
+  violations across eight scans. Windows also built and startup-smoke-tested the
+  fresh 1,946,838-byte installer (SHA-256
+  `bcc75b6276110a8155e16ce352f5d93afc7aa37c917f96d19be07c711c5da239`).
+- **Decision:** Exact PR-head CI accepts the lint and evaluation hypothesis.
+  The local report remains useful as pre-change/iteration evidence but reflects
+  the dirty implementation worktree.
 - **Next opportunity:** Qualified practitioner review, manual screen-reader
   testing, and owner-verified offline desktop learner-flow/export remain
   higher-value human gates than cosmetic changes.
@@ -137,9 +143,13 @@ numeric scores:
 - **Before/after result:** The full Chromium journey now tabs to the report
   preview and asserts both focus and its visible 3 px outline. All 16 browser
   tests pass, and the eight axe state scans found zero critical, serious,
-  moderate, or minor violations. Exact PR-head CI remains pending.
-- **Decision:** Pending exact PR-head CI; local automated evidence supports the
-  hypothesis. No WCAG conformance or manual screen-reader claim is made.
+  moderate, or minor violations. Exact PR-head Linux and Windows workflows
+  passed on commit `a2f6a3309b5e77a2e0cbddf3e2b7188b7f942061` (runs
+  [41229049872](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41229049872)
+  and
+  [41229049907](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41229049907)).
+- **Decision:** Automated acceptance criteria pass. No WCAG conformance or
+  manual screen-reader claim is made.
 - **Next opportunity:** Manual screen-reader testing and practitioner review
   remain outstanding; do not treat axe results as a substitute.
 
