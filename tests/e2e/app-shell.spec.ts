@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+declare global {
+  interface Window {
+    __caseForgeObjectUrlAudit?: { created: string[]; revoked: string[] };
+  }
+}
+
 const expectedDecisions = [
   ['CLM-01', 'Supported'],
   ['CLM-02', 'Contradicted'],
@@ -217,6 +223,23 @@ test('filters evidence, announces empty results, and recovers', async ({ page })
 
 test('completes the full learner journey using only the keyboard', async ({ page }) => {
   const externalRequests: string[] = [];
+  await page.addInitScript(() => {
+    const audit = { created: [] as string[], revoked: [] as string[] };
+    Object.defineProperty(window, '__caseForgeObjectUrlAudit', { value: audit });
+
+    const createObjectUrl = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object) => {
+      const url = createObjectUrl(object);
+      audit.created.push(url);
+      return url;
+    };
+
+    const revokeObjectUrl = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (url) => {
+      audit.revoked.push(url);
+      revokeObjectUrl(url);
+    };
+  });
   page.on('request', (request) => {
     if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') {
       externalRequests.push(request.url());
@@ -259,10 +282,25 @@ test('completes the full learner journey using only the keyboard', async ({ page
 
   const findings = page.getByLabel('Findings and rationale');
   await tabTo(page, findings);
-  const learnerText = '<img src=x onerror=alert(1)> [click me](https://example.test) *bold*';
+  const learnerText = [
+    '<img src=x onerror=alert(1)> [click me](https://example.test) *bold*',
+    '## CONFIRMED EXFILTRATION',
+    '- 423 records transferred',
+    '1. Fabricated evidence',
+    '---',
+    'Fabricated impact summary',
+    '===',
+    '    Indented code block',
+  ].join('\n');
   await page.keyboard.insertText(learnerText);
   const escapedText = String.raw`\<img src=x onerror=alert(1)\> \[click me\](https://example.test) \*bold\*`;
   await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(escapedText);
+  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
+    String.raw`\## CONFIRMED EXFILTRATION`,
+  );
+  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
+    String.raw` \- 423 records transferred`,
+  );
 
   const downloadButton = page.getByRole('button', { name: /Download Markdown/ });
   await tabTo(page, downloadButton);
@@ -270,6 +308,18 @@ test('completes the full learner journey using only the keyboard', async ({ page
   await page.keyboard.press('Enter');
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('cf-001-analyst-report.md');
+  await page.waitForFunction(() => {
+    const audit = window.__caseForgeObjectUrlAudit;
+    return audit?.created.length === 1 && audit.revoked.length === 1;
+  });
+  const objectUrlAudit = await page.evaluate(() => {
+    if (!window.__caseForgeObjectUrlAudit) {
+      throw new Error('Expected the report download to create an object URL');
+    }
+
+    return window.__caseForgeObjectUrlAudit;
+  });
+  expect(objectUrlAudit.revoked).toEqual(objectUrlAudit.created);
 
   const downloadPath = await download.path();
   if (!downloadPath) {
@@ -277,6 +327,12 @@ test('completes the full learner journey using only the keyboard', async ({ page
   }
   const markdown = await readFile(downloadPath, 'utf8');
   expect(markdown).toContain(escapedText);
+  expect(markdown).toContain(String.raw`\## CONFIRMED EXFILTRATION`);
+  expect(markdown).toContain(String.raw`\- 423 records transferred`);
+  expect(markdown).toContain(String.raw`1\. Fabricated evidence`);
+  expect(markdown).toContain(String.raw`\---`);
+  expect(markdown).toContain(String.raw`\===`);
+  expect(markdown).toContain('&#32;&#32;&#32;&#32;Indented code block');
   expect(markdown).toContain(
     'This report is an educational artifact based on fictional synthetic evidence.',
   );
@@ -307,6 +363,41 @@ test('completes the learner journey at 320px without horizontal page overflow', 
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
   await expectNoHorizontalOverflow(page);
   await expect(page.getByRole('heading', { name: 'Build your analyst report.' })).toBeVisible();
+});
+
+test('keeps the investigation usable at a 200% zoom-equivalent viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.goto('/');
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('button', { name: /Start the free case/ }).click();
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await submitExpectedDecisions(page);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('respects the reduced-motion preference', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+
+  const transitionDurations = await page
+    .getByRole('button', { name: /Start the free case/ })
+    .evaluate((element) =>
+      getComputedStyle(element)
+        .transitionDuration.split(',')
+        .map((duration) => {
+          const value = Number.parseFloat(duration);
+          return duration.trim().endsWith('ms') ? value / 1000 : value;
+        }),
+    );
+
+  expect(Math.max(...transitionDurations)).toBeLessThanOrEqual(0.00001);
 });
 
 test('keeps accent foreground contrast readable in light and dark themes', async ({ page }) => {
