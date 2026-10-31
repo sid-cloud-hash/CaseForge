@@ -100,7 +100,7 @@ a:focus-visible {
 .workflow-icon span {
   width: 3px;
   border-radius: 4px;
-  background: #fffaf3;
+  background: var(--color-on-accent);
 }
 
 .brand-mark span:nth-child(1),
@@ -607,7 +607,7 @@ textarea:focus-visible {
 }
 
 .button-primary {
-  color: #fffaf3;
+  color: var(--color-on-accent);
   background: var(--color-accent);
 }
 

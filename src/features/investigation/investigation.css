@@ -153,7 +153,7 @@
 .stepper-item.is-current .stepper-number,
 .stepper-item.is-complete .stepper-number {
   border-color: var(--color-accent);
-  color: #fffaf3;
+  color: var(--color-on-accent);
   background: var(--color-accent);
 }
 
@@ -362,7 +362,7 @@
 }
 
 .button-primary {
-  color: #fffaf3;
+  color: var(--color-on-accent);
   background: var(--color-accent);
 }
 
@@ -717,7 +717,7 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 0.7rem;
-  color: #fffaf3;
+  color: var(--color-on-accent);
   background: var(--color-accent);
   font-size: 1.15rem;
 }
