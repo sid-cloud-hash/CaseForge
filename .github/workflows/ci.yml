@@ -23,26 +23,21 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.98.1
+          components: rustfmt
+          rust-src-dir: src-tauri
 
-      - name: Check formatting
-        run: npm run format:check
+      - name: Run unified quality evaluation
+        run: npm run quality:report
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Type-check
-        run: npm run typecheck
-
-      - name: Run unit and component tests
-        run: npm run test
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run browser smoke tests
-        run: npm run test:e2e
-
-      - name: Build production bundle
-        run: npm run build
+      - name: Upload quality reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: caseforge-quality-report
+          path: artifacts/quality/
+          if-no-files-found: error
+          retention-days: 14

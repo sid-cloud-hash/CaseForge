@@ -3,6 +3,8 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 beforeEach(() => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  if (typeof window !== 'undefined') {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  }
 });
 afterEach(cleanup);

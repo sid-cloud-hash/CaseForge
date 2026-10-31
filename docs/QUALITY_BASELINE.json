@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "01b887a96f948bec58e3f8e431d6632735b83e15",
+  "capturedAt": "2026-10-31T23:07:55.6902400+05:30",
+  "checks": {
+    "install": "passed",
+    "format": "passed",
+    "lint": "failed",
+    "typecheck": "passed",
+    "unit": "passed",
+    "browser-install": "passed",
+    "e2e": "passed",
+    "build": "passed",
+    "audit": "passed",
+    "audit-production": "passed",
+    "cargo-format": "passed",
+    "cargo-metadata": "passed"
+  },
+  "tests": {
+    "unit": {
+      "total": 19,
+      "passed": 19,
+      "failed": 0,
+      "skipped": 0
+    },
+    "e2e": {
+      "total": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "flaky": 0
+    }
+  },
+  "performance": {
+    "web": {
+      "totals": {
+        "html": {
+          "bytes": 664,
+          "gzipBytes": 395
+        },
+        "css": {
+          "bytes": 32205,
+          "gzipBytes": 6316
+        },
+        "js": {
+          "bytes": 266068,
+          "gzipBytes": 80413
+        }
+      },
+      "viteBuildDurationMs": 251
+    }
+  },
+  "accessibility": {
+    "axe": "not measured",
+    "screenReaderReview": "not verified"
+  },
+  "desktop": {
+    "installerArtifact": "not supplied in baseline run",
+    "offlineLearnerFlow": "not verified"
+  },
+  "scorecard": [
+    {
+      "area": "Product completeness",
+      "status": "partial",
+      "evidence": "The approved MVP provides one synthetic Case 001 investigation."
+    },
+    {
+      "area": "Functional correctness",
+      "status": "automated evidence",
+      "evidence": "19 unit/component and 8 Chromium E2E tests passed on the recorded base commit."
+    },
+    {
+      "area": "UX and visual quality",
+      "status": "partial",
+      "evidence": "The existing E2E suite covers keyboard navigation, responsive reflow, and contrast; external learner review was not conducted."
+    },
+    {
+      "area": "Accessibility",
+      "status": "partial",
+      "evidence": "Keyboard and contrast checks exist; axe scans and manual screen-reader review were not performed."
+    },
+    {
+      "area": "Security and privacy",
+      "status": "automated checks passed",
+      "evidence": "Full and production npm audits reported zero vulnerabilities; the browser privacy journey passed."
+    },
+    {
+      "area": "Training content accuracy",
+      "status": "not verified",
+      "evidence": "Case CF-001 remains a draft pending independent qualified SOC practitioner review."
+    },
+    {
+      "area": "Application performance",
+      "status": "measured",
+      "evidence": "HTML 664/395, CSS 32205/6316, and JavaScript 266068/80413 raw/gzip bytes; Vite reported 251 ms for bundling."
+    },
+    {
+      "area": "Architecture and maintainability",
+      "status": "needs attention",
+      "evidence": "TypeScript and Cargo checks passed, but ESLint failed on generated JavaScript under src-tauri/target."
+    },
+    {
+      "area": "Offline reliability",
+      "status": "not verified",
+      "evidence": "No installed-app offline learner-flow result was supplied."
+    },
+    {
+      "area": "Installer reliability",
+      "status": "not verified",
+      "evidence": "No fresh installer artifact was supplied in this baseline evaluation."
+    },
+    {
+      "area": "Testing and regression stability",
+      "status": "automated checks passed",
+      "evidence": "19 unit/component and 8 browser tests passed; the run does not establish a long-term flake rate."
+    },
+    {
+      "area": "Documentation",
+      "status": "partial",
+      "evidence": "The current format:check does not include documentation files."
+    },
+    {
+      "area": "Genuine learner experience",
+      "status": "not verified",
+      "evidence": "No voluntary external learner or instructor feedback was collected."
+    }
+  ],
+  "limitations": [
+    "npm run lint failed because ESLint scanned generated Tauri build output under src-tauri/target.",
+    "A broad manual Prettier check of docs/ failed on 12 pre-existing documentation files; the existing format:check command excluded docs and no unrelated documents were reformatted.",
+    "Automated axe scans, screen-reader review, practitioner review, fresh installer review, and installed-app offline flow were not measured in this baseline."
+  ]
+}

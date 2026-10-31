@@ -1,0 +1,1147 @@
+import { spawn, execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { basename, extname, join, relative, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const reportSchemaVersion = 1;
+
+function command(name, label, args, options = {}) {
+  return { name, label, executable: options.executable ?? 'npm', args, env: options.env ?? {} };
+}
+
+export function createQualityCommands(outputDirectory, platform = process.platform) {
+  const vitestReport = join(outputDirectory, 'vitest-report.json');
+  const playwrightReport = join(outputDirectory, 'playwright-report.json');
+  const browserInstallArgs =
+    platform === 'linux'
+      ? ['playwright', 'install', '--with-deps', 'chromium']
+      : ['playwright', 'install', 'chromium'];
+
+  return [
+    command('install', 'npm ci', ['ci']),
+    command('format', 'npm run format:check', ['run', 'format:check']),
+    command('lint', 'npm run lint', ['run', 'lint']),
+    command('typecheck', 'npm run typecheck', ['run', 'typecheck']),
+    command('unit', 'npm run test', [
+      'run',
+      'test',
+      '--',
+      '--reporter=json',
+      `--outputFile=${vitestReport}`,
+    ]),
+    command(
+      'browser-install',
+      platform === 'linux'
+        ? 'npx playwright install --with-deps chromium'
+        : 'npx playwright install chromium',
+      browserInstallArgs,
+      {
+        executable: 'npx',
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0' },
+      },
+    ),
+    command('e2e', 'npm run test:e2e', ['run', 'test:e2e', '--', '--reporter=json'], {
+      env: {
+        PLAYWRIGHT_JSON_OUTPUT_NAME: playwrightReport,
+        CASEFORGE_QUALITY_OUTPUT_DIRECTORY: outputDirectory,
+      },
+    }),
+    command('build', 'npm run build', ['run', 'build']),
+    command('audit', 'npm audit', ['audit']),
+    command('audit-production', 'npm audit --omit=dev', ['audit', '--omit=dev']),
+    command(
+      'cargo-format',
+      'cargo fmt --manifest-path src-tauri/Cargo.toml -- --check',
+      ['fmt', '--manifest-path', 'src-tauri/Cargo.toml', '--', '--check'],
+      { executable: 'cargo' },
+    ),
+    command(
+      'cargo-metadata',
+      'cargo metadata --locked --manifest-path src-tauri/Cargo.toml --format-version 1 --no-deps',
+      [
+        'metadata',
+        '--locked',
+        '--manifest-path',
+        'src-tauri/Cargo.toml',
+        '--format-version',
+        '1',
+        '--no-deps',
+      ],
+      { executable: 'cargo' },
+    ),
+  ];
+}
+
+function errorText(error) {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+export async function runCommands(commands, runner) {
+  const results = [];
+
+  for (const entry of commands) {
+    const startedAt = Date.now();
+    let execution;
+
+    try {
+      execution = await runner(entry);
+    } catch (error) {
+      execution = {
+        exitCode: null,
+        errorCode: error?.code ?? null,
+        error: errorText(error),
+        stdout: '',
+        stderr: '',
+      };
+    }
+
+    const exitCode = Number.isInteger(execution.exitCode) ? execution.exitCode : null;
+    const unavailable = exitCode === null && execution.errorCode === 'ENOENT';
+    results.push({
+      name: entry.name,
+      command: entry.label,
+      status: exitCode === 0 ? 'passed' : unavailable ? 'unavailable' : 'failed',
+      exitCode,
+      durationMs: Number.isFinite(execution.durationMs)
+        ? execution.durationMs
+        : Date.now() - startedAt,
+      stdout: execution.stdout ?? '',
+      stderr: execution.stderr ?? '',
+      ...(execution.error ? { error: execution.error } : {}),
+      ...(execution.errorCode ? { errorCode: execution.errorCode } : {}),
+    });
+  }
+
+  return results;
+}
+
+function parseJson(value, label) {
+  let parsed = value;
+
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch (error) {
+      throw new Error(`${label} is not valid JSON: ${errorText(error)}`, { cause: error });
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${label} must be a JSON object.`);
+  }
+
+  return parsed;
+}
+
+function nonNegativeInteger(value, label) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${label} must be a non-negative integer.`);
+  }
+
+  return value;
+}
+
+export function parseVitestReport(value) {
+  const report = parseJson(value, 'Vitest report');
+  const totals = {
+    total: nonNegativeInteger(report.numTotalTests, 'Vitest total tests'),
+    passed: nonNegativeInteger(report.numPassedTests, 'Vitest passed tests'),
+    failed: nonNegativeInteger(report.numFailedTests, 'Vitest failed tests'),
+    skipped: nonNegativeInteger(report.numPendingTests, 'Vitest skipped tests'),
+  };
+
+  if (totals.passed + totals.failed + totals.skipped !== totals.total) {
+    throw new Error('Vitest test outcome counts do not add up to the total test count.');
+  }
+  if (!Array.isArray(report.testResults)) {
+    throw new Error('Vitest report must contain testResults.');
+  }
+
+  const suites = report.testResults.map((suite) => {
+    if (typeof suite.name !== 'string' || !Array.isArray(suite.assertionResults)) {
+      throw new Error('Each Vitest suite must include a name and assertionResults.');
+    }
+
+    return {
+      name: suite.name,
+      tests: suite.assertionResults.map((test) => {
+        if (!['passed', 'failed', 'pending'].includes(test.status)) {
+          throw new Error(`Unknown Vitest test outcome: ${String(test.status)}`);
+        }
+        return {
+          name: test.fullName ?? test.title ?? '(unnamed test)',
+          status: test.status === 'pending' ? 'skipped' : test.status,
+        };
+      }),
+    };
+  });
+
+  return {
+    status:
+      totals.total > 0 && totals.failed === 0 && totals.skipped === 0 ? 'passed' : 'incomplete',
+    ...totals,
+    suites,
+  };
+}
+
+function collectPlaywrightTests(suites, parents = []) {
+  const tests = [];
+
+  for (const suite of suites) {
+    const path = suite.title ? [...parents, suite.title] : parents;
+
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests ?? []) {
+        const results = test.results ?? [];
+        const lastResult = results.at(-1);
+        const actualStatus =
+          lastResult?.status ?? (test.expectedStatus === 'skipped' ? 'skipped' : 'unknown');
+        const expectedStatus = test.expectedStatus ?? 'passed';
+        const isSkipped = actualStatus === 'skipped';
+        const status = isSkipped
+          ? 'skipped'
+          : actualStatus === expectedStatus
+            ? 'passed'
+            : 'failed';
+
+        tests.push({
+          name: [...path, spec.title ?? '(unnamed test)'].join(' › '),
+          status,
+          flaky: status === 'passed' && results.some((result) => result.status !== 'passed'),
+        });
+      }
+    }
+
+    for (const test of suite.tests ?? []) {
+      const actualStatus = test.results?.at(-1)?.status ?? 'unknown';
+      tests.push({
+        name: [...path, test.title ?? '(unnamed test)'].join(' › '),
+        status:
+          actualStatus === 'passed' ? 'passed' : actualStatus === 'skipped' ? 'skipped' : 'failed',
+        flaky:
+          actualStatus === 'passed' &&
+          (test.results ?? []).some((result) => result.status !== 'passed'),
+      });
+    }
+
+    tests.push(...collectPlaywrightTests(suite.suites ?? [], path));
+  }
+
+  return tests;
+}
+
+export function parsePlaywrightReport(value) {
+  const report = parseJson(value, 'Playwright report');
+
+  if (!Array.isArray(report.suites)) {
+    throw new Error('Playwright report must contain suites.');
+  }
+
+  const tests = collectPlaywrightTests(report.suites);
+
+  if (tests.length === 0) {
+    throw new Error('Playwright report contains no test results.');
+  }
+
+  const totals = {
+    total: tests.length,
+    passed: tests.filter((test) => test.status === 'passed').length,
+    failed: tests.filter((test) => test.status === 'failed').length,
+    skipped: tests.filter((test) => test.status === 'skipped').length,
+    flaky: tests.filter((test) => test.flaky).length,
+  };
+
+  return {
+    status:
+      totals.total > 0 && totals.failed === 0 && totals.skipped === 0 ? 'passed' : 'incomplete',
+    ...totals,
+    tests,
+  };
+}
+
+async function listFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const paths = await Promise.all(
+    entries.map((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? listFiles(path) : [path];
+    }),
+  );
+  return paths.flat();
+}
+
+export async function measureBuildAssets(distDirectory) {
+  try {
+    const files = (await listFiles(distDirectory)).filter((path) =>
+      ['.html', '.css', '.js'].includes(extname(path).toLowerCase()),
+    );
+
+    if (files.length === 0) {
+      return {
+        status: 'unavailable',
+        reason: 'No HTML, CSS, or JavaScript build files were found.',
+      };
+    }
+
+    const assets = await Promise.all(
+      files.map(async (path) => {
+        const content = await readFile(path);
+        return {
+          name: relative(distDirectory, path).replaceAll('\\', '/'),
+          type: extname(path).slice(1).toLowerCase(),
+          bytes: content.byteLength,
+          gzipBytes: gzipSync(content).byteLength,
+        };
+      }),
+    );
+    const totals = Object.fromEntries(
+      ['html', 'css', 'js'].map((type) => [
+        type,
+        assets
+          .filter((asset) => asset.type === type)
+          .reduce(
+            (sum, asset) => ({
+              bytes: sum.bytes + asset.bytes,
+              gzipBytes: sum.gzipBytes + asset.gzipBytes,
+            }),
+            {
+              bytes: 0,
+              gzipBytes: 0,
+            },
+          ),
+      ]),
+    );
+
+    return { status: 'available', assets, totals };
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return { status: 'unavailable', reason: 'Build directory was not found.' };
+    }
+    throw error;
+  }
+}
+
+export async function measureInstaller(installerPath, metadata = {}) {
+  if (!installerPath) {
+    return {
+      status: 'unavailable',
+      reason: 'CASEFORGE_INSTALLER_PATH was not provided; no previous installer is substituted.',
+    };
+  }
+
+  try {
+    const path = resolve(installerPath);
+    const [details, contents] = await Promise.all([stat(path), readFile(path)]);
+
+    if (!details.isFile()) {
+      return { status: 'unavailable', reason: 'The configured installer path is not a file.' };
+    }
+
+    return {
+      status: 'available',
+      filename: basename(path),
+      bytes: details.size,
+      sha256: createHash('sha256').update(contents).digest('hex'),
+      sourceCommit: metadata.sourceCommit ?? null,
+      workflowUrl: metadata.workflowUrl ?? null,
+      signatureStatus: metadata.signatureStatus ?? 'Not verified',
+      buildStatus: metadata.buildStatus ?? 'not provided',
+      startupSmokeStatus: metadata.startupSmokeStatus ?? 'not provided',
+    };
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+      return { status: 'unavailable', reason: 'The configured installer file does not exist.' };
+    }
+    throw error;
+  }
+}
+
+function gitValue(root, args) {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function githubRunUrl(env) {
+  if (!env.GITHUB_SERVER_URL || !env.GITHUB_REPOSITORY || !env.GITHUB_RUN_ID) {
+    return null;
+  }
+  return `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
+}
+
+async function readJsonReport(path, parser) {
+  try {
+    return parser(await readFile(path, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return { status: 'unavailable', reason: 'Native test reporter output was not created.' };
+    }
+    return { status: 'unavailable', reason: errorText(error) };
+  }
+}
+
+function commandStatus(checks, name) {
+  return checks.find((check) => check.name === name)?.status ?? 'unavailable';
+}
+
+function testNamed(tests, fragment) {
+  return (
+    tests?.find((test) => test.name.toLowerCase().includes(fragment.toLowerCase()))?.status ??
+    'not verified'
+  );
+}
+
+function buildScorecard(report) {
+  const check = (name) => commandStatus(report.commands, name);
+  const unit = report.tests.unit;
+  const e2e = report.tests.e2e;
+  const audit = check('audit') === 'passed' && check('audit-production') === 'passed';
+  const built = report.performance.web.status === 'available';
+  const privacyJourney = testNamed(
+    e2e.tests,
+    'completes the full learner journey using only the keyboard',
+  );
+
+  return [
+    {
+      area: 'Product completeness',
+      status: 'partial',
+      evidence:
+        'One synthetic Case 001 learner workflow is implemented; the product is intentionally a single-case MVP.',
+      remaining: 'No broader catalogue or instructor workflow is verified.',
+    },
+    {
+      area: 'Functional correctness',
+      status: unit?.failed || e2e?.failed ? 'needs attention' : 'automated evidence',
+      evidence: `Unit/component tests: ${unit?.passed ?? 'unavailable'} passed of ${unit?.total ?? 'unavailable'}; browser tests: ${e2e?.passed ?? 'unavailable'} passed of ${e2e?.total ?? 'unavailable'}.`,
+      remaining: 'Automated paths do not establish learner outcomes.',
+    },
+    {
+      area: 'UX and visual quality',
+      status: 'partial',
+      evidence: `Responsive and keyboard journeys are covered by browser tests; keyboard journey status: ${privacyJourney}.`,
+      remaining:
+        'Representative learner usability review and real-device visual review are not verified.',
+    },
+    {
+      area: 'Accessibility',
+      status: report.accessibility.status,
+      evidence:
+        report.accessibility.status === 'available'
+          ? `${report.accessibility.scans.length} axe page-state scans; ${report.accessibility.totals.critical} critical, ${report.accessibility.totals.serious} serious, ${report.accessibility.totals.moderate} moderate, and ${report.accessibility.totals.minor} minor violations.`
+          : report.accessibility.reason,
+      remaining:
+        'Manual screen-reader review is not verified; automated scans do not establish WCAG conformance.',
+    },
+    {
+      area: 'Security and privacy',
+      status: audit && privacyJourney === 'passed' ? 'automated checks passed' : 'needs attention',
+      evidence: `Full npm audit: ${check('audit')}; production audit: ${check('audit-production')}; browser privacy journey: ${privacyJourney}.`,
+      remaining: 'Automated checks do not replace human security review.',
+    },
+    {
+      area: 'Training content accuracy',
+      status: 'not verified',
+      evidence: 'Case CF-001 is synthetic and remains labelled a draft.',
+      remaining:
+        'Independent qualified SOC practitioner review and answer-key reproduction are outstanding.',
+    },
+    {
+      area: 'Application performance',
+      status: built ? 'bundle measured' : 'not verified',
+      evidence: built
+        ? `Production HTML/CSS/JavaScript sizes and gzip sizes are recorded; web build duration: ${report.performance.buildDurationMs ?? 'unavailable'} ms; desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.`
+        : 'Production build assets were unavailable.',
+      remaining:
+        'No runtime performance budget or real-device performance measurement is established.',
+    },
+    {
+      area: 'Architecture and maintainability',
+      status:
+        check('lint') === 'passed' && check('typecheck') === 'passed'
+          ? 'automated checks passed'
+          : 'needs attention',
+      evidence: `Lint: ${check('lint')}; TypeScript: ${check('typecheck')}; Cargo formatting/metadata: ${check('cargo-format')}/${check('cargo-metadata')}.`,
+      remaining: 'No independent architecture review was performed by this command.',
+    },
+    {
+      area: 'Offline reliability',
+      status:
+        report.desktop.offlineStatus === 'passed' ? 'owner evidence supplied' : 'not verified',
+      evidence: `Installed-app offline learner-flow/export check: ${report.desktop.offlineStatus}.`,
+      remaining: 'A complete offline desktop learner journey has not been verified by automation.',
+    },
+    {
+      area: 'Installer reliability',
+      status:
+        report.desktop.installer.status === 'available' ? 'artifact measured' : 'not verified',
+      evidence:
+        report.desktop.installer.status === 'available'
+          ? `${report.desktop.installer.filename}: ${report.desktop.installer.bytes} bytes; signature: ${report.desktop.installer.signatureStatus}; build: ${report.desktop.installer.buildStatus}; startup smoke: ${report.desktop.installer.startupSmokeStatus}.`
+          : report.desktop.installer.reason,
+      remaining:
+        'Process startup does not verify the rendered GUI or full offline learner journey.',
+    },
+    {
+      area: 'Testing and regression stability',
+      status:
+        unit?.status === 'passed' && e2e?.status === 'passed'
+          ? 'automated checks passed'
+          : 'needs attention',
+      evidence: `Unit/component tests: ${unit?.total ?? 'unavailable'}; browser tests: ${e2e?.total ?? 'unavailable'}; skipped counts are reported separately.`,
+      remaining: 'This report is one evaluation; it does not establish a long-term flake rate.',
+    },
+    {
+      area: 'Documentation',
+      status: check('format') === 'passed' ? 'format checked' : 'needs attention',
+      evidence: `Documentation and implementation formatting command: ${check('format')}.`,
+      remaining: 'Product-owner review of claims and release documentation remains separate.',
+    },
+    {
+      area: 'Genuine learner experience',
+      status: 'not verified',
+      evidence: 'No external learner or instructor feedback is collected by this evaluation.',
+      remaining:
+        'Conduct voluntary, consent-based feedback sessions using the documented protocol.',
+    },
+  ];
+}
+
+function summarizeAccessibility(scans) {
+  if (!Array.isArray(scans) || scans.length === 0) {
+    return {
+      status: 'unavailable',
+      reason: 'No accessibility scan result files were produced.',
+      scans: [],
+      totals: { critical: 0, serious: 0, moderate: 0, minor: 0 },
+    };
+  }
+
+  const totals = { critical: 0, serious: 0, moderate: 0, minor: 0 };
+  for (const scan of scans) {
+    if (!Array.isArray(scan.violations)) {
+      throw new Error(`Accessibility scan "${scan.state ?? 'unknown'}" has no violations array.`);
+    }
+    for (const violation of scan.violations) {
+      if (Object.hasOwn(totals, violation.impact)) {
+        totals[violation.impact] += 1;
+      }
+    }
+  }
+
+  return { status: 'available', scans, totals };
+}
+
+async function readAccessibilityScans(outputDirectory) {
+  const files = await readdir(outputDirectory);
+  const paths = files.filter((name) => name.startsWith('accessibility-') && name.endsWith('.json'));
+  const scans = await Promise.all(
+    paths.map(async (name) => JSON.parse(await readFile(join(outputDirectory, name), 'utf8'))),
+  );
+  return summarizeAccessibility(scans);
+}
+
+function buildRecommendations(report) {
+  const recommendations = [];
+  const failedChecks = report.commands.filter((check) => check.status !== 'passed');
+
+  if (failedChecks.some((check) => ['audit', 'audit-production'].includes(check.name))) {
+    recommendations.push({
+      priority: 'high',
+      recommendation: 'Resolve or explicitly triage the failing dependency audit before merge.',
+      evidence: 'One or both required npm audit commands did not pass.',
+    });
+  }
+  if (
+    failedChecks.some((check) => ['unit', 'e2e', 'build', 'lint', 'typecheck'].includes(check.name))
+  ) {
+    recommendations.push({
+      priority: 'high',
+      recommendation: 'Fix the failing application check and rerun the complete evaluation.',
+      evidence: failedChecks.map((check) => `${check.command}: ${check.status}`).join('; '),
+    });
+  }
+  if (report.accessibility.totals.critical + report.accessibility.totals.serious > 0) {
+    recommendations.push({
+      priority: 'high',
+      recommendation:
+        'Review and correct serious or critical axe findings before accepting the change.',
+      evidence: `${report.accessibility.totals.critical} critical and ${report.accessibility.totals.serious} serious findings.`,
+    });
+  }
+  if (report.accessibility.totals.moderate + report.accessibility.totals.minor > 0) {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Review moderate and minor axe findings and decide whether each is a real learner barrier.',
+      evidence: `${report.accessibility.totals.moderate} moderate and ${report.accessibility.totals.minor} minor findings.`,
+    });
+  }
+  if (report.desktop.installer.status !== 'available') {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Run the Windows installer workflow and review its exact artifact and startup evidence.',
+      evidence: report.desktop.installer.reason,
+    });
+  }
+  if (report.desktop.offlineStatus !== 'passed') {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Verify the installed desktop application can complete the learner journey and export a report offline.',
+      evidence: 'No owner-verified offline learner-flow result was supplied.',
+    });
+  }
+  recommendations.push({
+    priority: 'medium',
+    recommendation:
+      'Arrange independent practitioner, screen-reader, and voluntary learner reviews.',
+    evidence: 'These human evaluations are not established by automated checks.',
+  });
+
+  return recommendations;
+}
+
+export function compareBaseline(current, baseline) {
+  if (baseline?.unavailableReason) {
+    return { status: 'unavailable', reason: baseline.unavailableReason, changes: [] };
+  }
+  if (!baseline || typeof baseline !== 'object') {
+    return {
+      status: 'unavailable',
+      reason: 'No previous machine-readable baseline was provided.',
+      changes: [],
+    };
+  }
+
+  const currentChecks = new Map(current.commands.map((check) => [check.name, check.status]));
+  const previousChecks = baseline.checks ?? {};
+  const changes = Object.entries(previousChecks).flatMap(([name, previous]) => {
+    const now = currentChecks.get(name);
+    return now && now !== previous ? [{ area: name, before: previous, after: now }] : [];
+  });
+
+  for (const [label, currentSummary, previousSummary] of [
+    ['unit tests', current.tests.unit, baseline.tests?.unit],
+    ['browser tests', current.tests.e2e, baseline.tests?.e2e],
+  ]) {
+    if (currentSummary?.status === 'available' && previousSummary) {
+      changes.push({
+        area: label,
+        before: `${previousSummary.passed}/${previousSummary.total} passed`,
+        after: `${currentSummary.passed}/${currentSummary.total} passed; ${currentSummary.skipped} skipped`,
+      });
+    }
+  }
+
+  for (const type of ['html', 'css', 'js']) {
+    const before = baseline.performance?.web?.totals?.[type]?.bytes;
+    const after = current.performance?.web?.totals?.[type]?.bytes;
+    if (Number.isFinite(before) && Number.isFinite(after)) {
+      changes.push({
+        area: `${type.toUpperCase()} bytes`,
+        before,
+        after,
+        delta: after - before,
+      });
+    }
+  }
+
+  if (
+    baseline.accessibility?.axe === 'not measured' &&
+    current.accessibility?.status === 'available'
+  ) {
+    changes.push({
+      area: 'axe accessibility scans',
+      before: 'not measured',
+      after: `${current.accessibility.scans.length} scans; ${current.accessibility.totals.critical} critical, ${current.accessibility.totals.serious} serious, ${current.accessibility.totals.moderate} moderate, ${current.accessibility.totals.minor} minor violations`,
+    });
+  }
+  if (
+    baseline.desktop?.installerArtifact === 'not supplied in baseline run' &&
+    current.desktop?.installer?.status === 'available'
+  ) {
+    changes.push({
+      area: 'Windows installer artifact',
+      before: 'not supplied',
+      after: `${current.desktop.installer.bytes} bytes; ${current.desktop.installer.sha256}`,
+    });
+  }
+
+  return {
+    status: changes.length > 0 ? 'compared' : 'no comparable measurements',
+    baselineCommit: baseline.sourceCommit ?? null,
+    baselineCapturedAt: baseline.capturedAt ?? null,
+    changes,
+  };
+}
+
+export function buildQualityReport(input) {
+  const report = {
+    schemaVersion: reportSchemaVersion,
+    generatedAt: input.generatedAt,
+    source: input.source,
+    githubActionsRunUrl: input.githubActionsRunUrl,
+    status: 'passed',
+    commands: input.commands,
+    tests: { unit: input.tests.unit, e2e: input.tests.e2e },
+    accessibility: input.accessibility,
+    dependencyAudits: {
+      full: input.commands.find((check) => check.name === 'audit') ?? null,
+      production: input.commands.find((check) => check.name === 'audit-production') ?? null,
+    },
+    performance: {
+      web: input.webAssets,
+      buildDurationMs: input.commands.find((check) => check.name === 'build')?.durationMs ?? null,
+      desktopBuildDurationMs: input.desktopBuildDurationMs ?? null,
+    },
+    desktop: {
+      installer: input.installer,
+      buildStatus: input.desktopBuildStatus,
+      startupSmokeStatus: input.startupSmokeStatus,
+      offlineStatus: input.offlineStatus,
+    },
+    privacy: {
+      status:
+        testNamed(
+          input.tests.e2e.tests,
+          'completes the full learner journey using only the keyboard',
+        ) === 'passed'
+          ? 'automated browser journey passed'
+          : 'not verified',
+      evidenceTest: testNamed(
+        input.tests.e2e.tests,
+        'completes the full learner journey using only the keyboard',
+      ),
+      note: 'The browser journey checks external requests, browser storage, cookies, and local report export.',
+    },
+    manualChecks: [
+      { check: 'Qualified SOC practitioner review of CF-001', status: 'not verified' },
+      { check: 'Manual screen-reader review', status: 'not verified' },
+      { check: 'Owner visual review of installed Windows application', status: 'not verified' },
+      {
+        check: 'Complete installed-app offline learner flow and report export',
+        status: input.offlineStatus,
+      },
+      { check: 'Voluntary external learner/instructor feedback', status: 'not collected' },
+      { check: 'Firefox and WebKit browser verification', status: 'not run' },
+    ],
+  };
+
+  const commandFailures = report.commands.some((check) => check.status === 'failed');
+  const commandUnavailable = report.commands.some((check) => check.status === 'unavailable');
+  const tests = [report.tests.unit, report.tests.e2e];
+  const testFailures = tests.some(
+    (summary) => summary?.status === 'unavailable' || summary?.failed > 0,
+  );
+  const testSkipped = tests.some((summary) => summary?.skipped > 0);
+  const axeFindings = report.accessibility.totals.critical + report.accessibility.totals.serious;
+  const testIncomplete = tests.some((summary) => summary?.status === 'incomplete');
+  const incompleteEvidence =
+    report.accessibility.status !== 'available' ||
+    commandUnavailable ||
+    testSkipped ||
+    testIncomplete;
+  const desktopFailure = [report.desktop.buildStatus, report.desktop.startupSmokeStatus].some(
+    (status) => ['failure', 'failed', 'cancelled'].includes(status.toLowerCase()),
+  );
+  const desktopSkipped = [report.desktop.buildStatus, report.desktop.startupSmokeStatus].some(
+    (status) => status.toLowerCase() === 'skipped',
+  );
+  report.baselineComparison = compareBaseline(report, input.baseline);
+  const sourceUnavailable = !report.source.commit || !report.source.branch;
+
+  report.status =
+    commandFailures || testFailures || axeFindings > 0 || desktopFailure
+      ? 'failed'
+      : incompleteEvidence ||
+          desktopSkipped ||
+          sourceUnavailable ||
+          report.baselineComparison.status !== 'compared'
+        ? 'incomplete'
+        : 'passed';
+  report.scorecard = buildScorecard(report);
+  report.recommendations = buildRecommendations(report);
+
+  return report;
+}
+
+function escapeMarkdown(value) {
+  return String(value ?? 'not available')
+    .replaceAll('|', '\\|')
+    .replaceAll('\r', '')
+    .replaceAll('\n', '<br>');
+}
+
+function formatBytes(bytes) {
+  return `${bytes.toLocaleString('en-US')} bytes`;
+}
+
+function commandDetails(report) {
+  return report.commands
+    .map((check) => {
+      const diagnostic = [check.stdout, check.stderr, check.error].filter(Boolean).join('\n');
+      const safeDiagnostic = diagnostic
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+      return [
+        `<details><summary>${escapeMarkdown(check.command)} — ${check.status} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
+        '',
+        safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
+        '',
+        '</details>',
+      ].join('\n');
+    })
+    .join('\n');
+}
+
+export function renderMarkdown(report) {
+  const unit = report.tests.unit;
+  const e2e = report.tests.e2e;
+  const assets =
+    report.performance.web.status === 'available'
+      ? ['html', 'css', 'js']
+          .map((type) => {
+            const metric = report.performance.web.totals[type];
+            return `| ${type.toUpperCase()} | ${formatBytes(metric.bytes)} | ${formatBytes(metric.gzipBytes)} |`;
+          })
+          .join('\n')
+      : `Build assets unavailable: ${escapeMarkdown(report.performance.web.reason)}`;
+  const installer =
+    report.desktop.installer.status === 'available'
+      ? `**${report.desktop.installer.filename}** — ${formatBytes(report.desktop.installer.bytes)}; SHA-256 \`${report.desktop.installer.sha256}\`; signature: ${escapeMarkdown(report.desktop.installer.signatureStatus)}; build: ${escapeMarkdown(report.desktop.installer.buildStatus)}; startup smoke: ${escapeMarkdown(report.desktop.installer.startupSmokeStatus)}.`
+      : `Unavailable: ${escapeMarkdown(report.desktop.installer.reason)}`;
+  const accessibility =
+    report.accessibility.status === 'available'
+      ? [
+          `Automated axe scan totals: **${report.accessibility.totals.critical} critical**, **${report.accessibility.totals.serious} serious**, **${report.accessibility.totals.moderate} moderate**, **${report.accessibility.totals.minor} minor** across ${report.accessibility.scans.length} states.`,
+          '',
+          ...report.accessibility.scans.map(
+            (scan) =>
+              `- **${escapeMarkdown(scan.state)}:** ${scan.violations.length} violations${scan.violations.length ? ` (${scan.violations.map((violation) => `${violation.impact}: ${violation.id}`).join(', ')})` : ''}.`,
+          ),
+        ].join('\n')
+      : `Automated accessibility results unavailable: ${escapeMarkdown(report.accessibility.reason)}`;
+  const scorecard = report.scorecard
+    .map(
+      (entry) =>
+        `| ${escapeMarkdown(entry.area)} | ${escapeMarkdown(entry.status)} | ${escapeMarkdown(entry.evidence)} | ${escapeMarkdown(entry.remaining)} |`,
+    )
+    .join('\n');
+  const recommendations = report.recommendations
+    .map(
+      (entry, index) =>
+        `${index + 1}. **${entry.priority.toUpperCase()} — ${escapeMarkdown(entry.recommendation)}** ${escapeMarkdown(entry.evidence)}`,
+    )
+    .join('\n');
+  const changes = report.baselineComparison.changes.length
+    ? report.baselineComparison.changes
+        .map(
+          (change) =>
+            `| ${escapeMarkdown(change.area)} | ${escapeMarkdown(change.before)} | ${escapeMarkdown(change.after)} |`,
+        )
+        .join('\n')
+    : `No comparable changes recorded: ${escapeMarkdown(report.baselineComparison.reason ?? report.baselineComparison.status)}.`;
+
+  return `# CaseForge Quality Evaluation
+
+## Executive status
+
+- **Evaluation:** ${report.status.toUpperCase()}
+- **Source commit:** \`${report.source.commit ?? 'unavailable'}\`
+- **Branch:** \`${report.source.branch ?? 'unavailable'}\`
+- **Working tree dirty:** ${report.source.dirty === null ? 'not verified' : report.source.dirty ? 'yes' : 'no'}
+- **Generated:** ${report.generatedAt}
+- **GitHub Actions run:** ${report.githubActionsRunUrl ?? 'not available for this run'}
+- **CI report artifact directory:** \`${report.artifactDirectory}\`
+
+## Functional verification
+
+- Unit/component: ${unit?.status ?? 'unavailable'} — ${unit?.passed ?? 0}/${unit?.total ?? 'unknown'} passed, ${unit?.failed ?? 'unknown'} failed, ${unit?.skipped ?? 'unknown'} skipped across ${unit?.suites?.length ?? 'unknown'} suites.
+- Unit suites and test names: ${unit?.suites?.map((suite) => `${escapeMarkdown(suite.name)}: ${suite.tests.map((test) => `${escapeMarkdown(test.name)} (${test.status})`).join(', ')}`).join('; ') ?? 'unavailable'}.
+- Browser E2E: ${e2e?.status ?? 'unavailable'} — ${e2e?.passed ?? 0}/${e2e?.total ?? 'unknown'} passed, ${e2e?.failed ?? 'unknown'} failed, ${e2e?.skipped ?? 'unknown'} skipped; ${e2e?.flaky ?? 'unknown'} flaky.
+- Browser test names: ${e2e?.tests?.map((test) => escapeMarkdown(test.name)).join('; ') ?? 'unavailable'}.
+- Build command: ${commandStatus(report.commands, 'build')}; duration ${report.performance.buildDurationMs ?? 'unavailable'} ms.
+
+## Accessibility
+
+${accessibility}
+
+Automated axe checks are not a WCAG conformance claim. Manual screen-reader review: **not verified**.
+
+## Security and dependencies
+
+- Full \`npm audit\`: ${commandStatus(report.commands, 'audit')}.
+- Production \`npm audit --omit=dev\`: ${commandStatus(report.commands, 'audit-production')}.
+- Privacy journey: ${report.privacy.status} (test: ${escapeMarkdown(report.privacy.evidenceTest)}).
+- No learner report/answer upload or persistence is added by this quality tooling.
+
+## Application performance
+
+| Asset | Raw size | Gzip size |
+|---|---:|---:|
+${assets}
+
+No runtime performance budget is asserted; the report records byte measurements only.
+
+## Desktop reliability
+
+- Installer: ${installer}
+- Desktop build status supplied by workflow: ${escapeMarkdown(report.desktop.buildStatus)}.
+- Desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.
+- Startup smoke status supplied by workflow: ${escapeMarkdown(report.desktop.startupSmokeStatus)}.
+- Full offline learner-flow/export check: ${escapeMarkdown(report.desktop.offlineStatus)}.
+- Process startup alone does not establish rendered UI or offline workflow correctness.
+
+## Privacy
+
+${escapeMarkdown(report.privacy.note)} The E2E result is listed above; no learner content is transmitted by the report runner.
+
+## Quality scorecard
+
+Evidence and remaining work are shown independently; no arbitrary numeric score is assigned.
+
+| Dimension | Current status | Verified evidence | Remaining work |
+|---|---|---|---|
+${scorecard}
+
+## Outstanding limitations
+
+${report.manualChecks.map((check) => `- **${escapeMarkdown(check.check)}:** ${escapeMarkdown(check.status)}.`).join('\n')}
+
+## Improvement recommendations
+
+${recommendations}
+
+## Baseline comparison
+
+Comparison status: **${report.baselineComparison.status}**. Baseline commit: \`${report.baselineComparison.baselineCommit ?? 'not available'}\`; captured: ${report.baselineComparison.baselineCapturedAt ?? 'not available'}.
+
+| Measurement | Before | After |
+|---|---:|---:|
+${changes}
+
+## Command results and diagnostics
+
+${commandDetails(report)}
+`;
+}
+
+function defaultRunner(projectDirectory, platform) {
+  return (entry) => {
+    let executable = entry.executable;
+    let args = entry.args;
+
+    if (platform === 'win32' && entry.executable === 'npm') {
+      if (!process.env.npm_execpath) {
+        return Promise.reject(
+          Object.assign(new Error('Run the quality report through `npm run quality:report`.'), {
+            code: 'ENOENT',
+          }),
+        );
+      }
+      executable = process.execPath;
+      args = [process.env.npm_execpath, ...entry.args];
+    } else if (platform === 'win32' && entry.executable === 'npx') {
+      executable = process.execPath;
+      args = [
+        resolve(projectDirectory, 'node_modules', 'playwright', 'cli.js'),
+        ...entry.args.slice(1),
+      ];
+    }
+
+    return new Promise((resolveExecution) => {
+      const startedAt = Date.now();
+      const child = spawn(executable, args, {
+        cwd: projectDirectory,
+        env: { ...process.env, ...entry.env },
+        shell: false,
+        windowsHide: true,
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout?.setEncoding('utf8').on('data', (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr?.setEncoding('utf8').on('data', (chunk) => {
+        stderr += chunk;
+      });
+      child.once('error', (error) => {
+        resolveExecution({
+          exitCode: null,
+          errorCode: error.code,
+          error: errorText(error),
+          stdout,
+          stderr,
+          durationMs: Date.now() - startedAt,
+        });
+      });
+      child.once('close', (exitCode) => {
+        resolveExecution({ exitCode, stdout, stderr, durationMs: Date.now() - startedAt });
+      });
+    });
+  };
+}
+
+function readGitSource(root, env = process.env) {
+  const dirtyPaths =
+    gitValue(root, ['status', '--porcelain'])?.split(/\r?\n/).filter(Boolean) ?? null;
+  return {
+    commit: gitValue(root, ['rev-parse', 'HEAD']),
+    branch:
+      gitValue(root, ['branch', '--show-current']) ||
+      env.GITHUB_HEAD_REF ||
+      env.GITHUB_REF_NAME ||
+      null,
+    dirty: dirtyPaths === null ? null : dirtyPaths.length > 0,
+    dirtyPathCount: dirtyPaths?.length ?? null,
+  };
+}
+
+function optionalStatus(value, fallback) {
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
+}
+
+function optionalDuration(value) {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const duration = Number(value);
+  return Number.isFinite(duration) && duration >= 0 ? duration : null;
+}
+
+async function readBaseline(path) {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    return {
+      unavailableReason: `Could not read the recorded quality baseline: ${errorText(error)}`,
+    };
+  }
+}
+
+async function readCommandOutput(path, parser, check) {
+  return readJsonReport(path, parser, check);
+}
+
+export async function generateQualityReport(options = {}) {
+  const root = resolve(options.projectDirectory ?? projectRoot);
+  const generatedAt = options.generatedAt ?? new Date().toISOString();
+  const commit = gitValue(root, ['rev-parse', 'HEAD']);
+  const runToken = `${generatedAt.replaceAll(':', '-').replaceAll('.', '-')}-${randomUUID().slice(0, 8)}`;
+  const outputDirectory = resolve(
+    options.outputDirectory ??
+      join(root, 'artifacts', 'quality', `${runToken}-${(commit ?? 'unknown').slice(0, 8)}`),
+  );
+  await mkdir(outputDirectory, { recursive: true });
+
+  const commandList = createQualityCommands(outputDirectory, options.platform ?? process.platform);
+  const commands = await runCommands(
+    commandList,
+    options.runner ?? defaultRunner(root, options.platform ?? process.platform),
+  );
+  const unitCheck = commands.find((check) => check.name === 'unit');
+  const e2eCheck = commands.find((check) => check.name === 'e2e');
+  const buildCheck = commands.find((check) => check.name === 'build');
+  const [unit, e2e, webAssets, installer, accessibility, loadedBaseline] = await Promise.all([
+    readCommandOutput(join(outputDirectory, 'vitest-report.json'), parseVitestReport, unitCheck),
+    readCommandOutput(
+      join(outputDirectory, 'playwright-report.json'),
+      parsePlaywrightReport,
+      e2eCheck,
+    ),
+    buildCheck?.status === 'passed'
+      ? measureBuildAssets(join(root, 'dist'))
+      : Promise.resolve({
+          status: 'unavailable',
+          reason:
+            'The current production build did not pass; existing dist files are not treated as current output.',
+        }),
+    measureInstaller(
+      options.env?.CASEFORGE_INSTALLER_PATH ?? process.env.CASEFORGE_INSTALLER_PATH,
+      {
+        sourceCommit:
+          options.env?.CASEFORGE_INSTALLER_SOURCE_COMMIT ??
+          process.env.CASEFORGE_INSTALLER_SOURCE_COMMIT ??
+          commit,
+        workflowUrl:
+          options.env?.CASEFORGE_INSTALLER_WORKFLOW_URL ??
+          process.env.CASEFORGE_INSTALLER_WORKFLOW_URL,
+        signatureStatus:
+          options.env?.CASEFORGE_INSTALLER_SIGNATURE_STATUS ??
+          process.env.CASEFORGE_INSTALLER_SIGNATURE_STATUS,
+        buildStatus:
+          options.env?.CASEFORGE_DESKTOP_BUILD_STATUS ?? process.env.CASEFORGE_DESKTOP_BUILD_STATUS,
+        startupSmokeStatus:
+          options.env?.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS ??
+          process.env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
+      },
+    ),
+    readAccessibilityScans(outputDirectory).catch((error) => ({
+      status: 'unavailable',
+      reason: errorText(error),
+      scans: [],
+      totals: { critical: 0, serious: 0, moderate: 0, minor: 0 },
+    })),
+    readBaseline(join(root, 'docs', 'QUALITY_BASELINE.json')),
+  ]);
+  const baseline = Object.hasOwn(options, 'baseline') ? options.baseline : loadedBaseline;
+  const report = buildQualityReport({
+    generatedAt,
+    source: options.source ?? readGitSource(root, options.env ?? process.env),
+    githubActionsRunUrl: options.githubActionsRunUrl ?? githubRunUrl(options.env ?? process.env),
+    commands,
+    tests: { unit, e2e },
+    accessibility,
+    webAssets,
+    desktopBuildDurationMs: optionalDuration(
+      options.env?.CASEFORGE_DESKTOP_BUILD_DURATION_MS ??
+        process.env.CASEFORGE_DESKTOP_BUILD_DURATION_MS,
+    ),
+    installer,
+    desktopBuildStatus: optionalStatus(
+      options.env?.CASEFORGE_DESKTOP_BUILD_STATUS ?? process.env.CASEFORGE_DESKTOP_BUILD_STATUS,
+      'not performed in this workflow',
+    ),
+    startupSmokeStatus: optionalStatus(
+      options.env?.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS ??
+        process.env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
+      'not performed in this workflow',
+    ),
+    offlineStatus: optionalStatus(
+      options.env?.CASEFORGE_OFFLINE_SMOKE_STATUS ?? process.env.CASEFORGE_OFFLINE_SMOKE_STATUS,
+      'not verified',
+    ),
+    baseline,
+  });
+  report.artifactDirectory = relative(root, outputDirectory).replaceAll('\\', '/');
+  const jsonPath = join(outputDirectory, 'quality-report.json');
+  const markdownPath = join(outputDirectory, 'quality-report.md');
+  await writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  await writeFile(markdownPath, renderMarkdown(report), 'utf8');
+
+  return { report, jsonPath, markdownPath };
+}
+
+async function main() {
+  const { report, jsonPath, markdownPath } = await generateQualityReport();
+  console.log(`Quality report: ${markdownPath}`);
+  console.log(`Machine-readable report: ${jsonPath}`);
+  console.log(`Evaluation status: ${report.status}`);
+  if (report.status !== 'passed') {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(`Quality report generation failed: ${errorText(error)}`);
+    process.exitCode = 1;
+  });
+}

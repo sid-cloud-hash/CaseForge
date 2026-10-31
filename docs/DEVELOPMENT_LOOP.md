@@ -3,7 +3,7 @@
 **Purpose:** A repeatable build–test–review–fix cycle with GitHub Copilot as implementation agent and ChatGPT as independent product/engineering reviewer.
 
 **Repository:** `sid-cloud-hash/CaseForge`  
-**Current checkpoint:** Phases 1–5 (Issues #2–#5) are merged. Phase 6 Windows installer work is in progress under Issue #12; Issue #13 remains gated on a reviewed working desktop build and artifact.
+**Current checkpoint:** Phases 1–6 (Issues #2–#5 and #12) are merged. Issue #13 is the active continuous-quality evaluation and improvement task.
 **Rule:** One implementation issue, one active feature branch/worktree, and one pull request at a time.
 
 ## Roles
@@ -107,10 +107,10 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 | Complete    | #3    | Synthetic Case 001 model, content, answer key, integrity tests  | #2 merged                          |
 | Complete    | #4    | Evidence explorer, claim audit, local feedback, report export   | #2 and #3 reviewed                 |
 | Complete    | #5    | Technical, accessibility, security, content, and usability QA   | #4 reviewed and merged             |
-| In progress | #12   | Windows x64 Tauri application and NSIS installer artifact       | #11 reviewed and merged            |
-| Blocked     | #13   | Continuous Case Investigation Engine                            | Working #12 desktop build/artifact |
+| Complete    | #12   | Windows x64 Tauri application and NSIS installer artifact       | #11 reviewed and merged            |
+| In progress | #13   | Continuous CaseForge quality improvement and evaluation system  | #12 completed; owner review remains |
 
-Practitioner review remains necessary before commercial release. Do not start dependent Issue #13 until the Issue #12 desktop build and artifact are working, reviewed, and merged.
+Practitioner review remains necessary before commercial release. Issue #13 was originally gated on the Issue #12 desktop build and artifact; PR #14 has now merged and the prerequisite is complete.
 
 ## Important tooling limitation
 
@@ -157,11 +157,42 @@ Readiness is recorded as evidence and remaining work, not as arbitrary percentag
 - No production deployment occurred, and no production data collection was added.
 - **Next task:** complete the owner review of Issue #12's Windows installer artifact and offline behavior; only then proceed to dependent Issue #13.
 
-## Checkpoint — Windows installer implementation
+## Checkpoint — Issue #12 Windows installer (completed in PR #14)
 
-- Issue #12 is being implemented on a feature branch based on `origin/main` at `7bb2fa19d54b8b55f872e866ccb1483d592ceafb`.
-- The existing React app is reused inside a Tauri 2 Windows x64 NSIS installer. Native permissions are omitted because the app needs no Tauri commands or plugins.
-- The installer workflow is configured as build-only: it does not publish a GitHub Release or deploy the app. It is set to upload one unsigned installer executable and record its SHA-256, byte size, source commit, and run link.
-- Windows CI is configured to perform a silent install and check that the installed executable remains running for eight seconds. This does not prove a rendered GUI or offline flow; those still require owner review on Windows.
-- WebView2 uses the small download bootstrapper and may need internet access during installation if the runtime is missing.
-- No installer artifact or GitHub Actions result should be reported until the Windows workflow actually completes successfully on the PR head.
+- Issue #12 was merged in PR #14. Its final source commit was
+  `ca8d36f48dc41dbcaf4440940470c869064438f0`.
+- The existing React app is reused inside a Tauri 2 Windows x64 NSIS installer.
+  Native permissions are omitted because the app needs no Tauri commands or
+  plugins.
+- The build-only Windows workflow creates one unsigned installer, records its
+  SHA-256, byte size, source commit, and run link, silently installs it, and
+  checks that the installed process remains alive for eight seconds.
+- WebView2 uses the small download bootstrapper and may need internet access
+  during installation if the runtime is missing.
+- The workflow and process smoke do not prove a rendered GUI or offline flow;
+  those still require owner review on Windows.
+- Historical exact-head CI runs passed:
+  [Windows installer](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41223240365)
+  and [application verification](https://github.com/sid-cloud-hash/CaseForge/actions/runs/41223240374).
+
+## Checkpoint — Issue #13 quality evaluation
+
+- The first measured baseline is recorded in
+  [`QUALITY_BASELINE.md`](QUALITY_BASELINE.md) and
+  [`QUALITY_BASELINE.json`](QUALITY_BASELINE.json), sourced from main commit
+  `01b887a96f948bec58e3f8e431d6632735b83e15`.
+- Baseline unit/component tests passed 19/19 and Chromium E2E passed 8/8.
+  `npm run lint` failed because ESLint scanned generated Tauri output under
+  `src-tauri/target`; Issue #13 excludes that generated directory and records
+  the before/after result.
+- `npm run quality:report` generates per-run JSON and Markdown under the
+  ignored `artifacts/quality/` directory. CI uploads the reports.
+- The new development-only axe scans cover the overview, case briefing,
+  evidence explorer, claim audit, feedback, report editor/preview, and keyboard
+  entry. They are automated evidence, not a WCAG conformance claim.
+- Case CF-001 practitioner review, manual screen-reader review, and owner
+  verification of the full installed-app offline learner/export flow remain
+  outstanding.
+- Voluntary learner/instructor feedback guidance is documented in
+  [`LEARNER_FEEDBACK_PROTOCOL.md`](LEARNER_FEEDBACK_PROTOCOL.md); no analytics,
+  in-app collection, or silent transmission is added.
