@@ -1715,6 +1715,40 @@ describe('renderMarkdown', () => {
 });
 
 describe('generateQualityReport', () => {
+  it('uses the supplied environment without inheriting desktop status from the parent process', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    const outputDirectory = join(projectDirectory, 'quality-output');
+    const previousUiStatus = process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS;
+    process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS = 'failure';
+
+    try {
+      const { report } = await generateQualityReport({
+        projectDirectory,
+        outputDirectory,
+        runner: successfulRunnerFor(outputDirectory),
+        platform: 'win32',
+        env: { CASEFORGE_INSTALLER_PATH: join(outputDirectory, 'absent-installer.exe') },
+        generatedAt: '2026-10-31T17:31:00.000Z',
+        source: {
+          testedCheckoutSha: '01b887a',
+          sourceBranch: 'phase-7-ccie',
+          dirty: false,
+          dirtyPathCount: 0,
+        },
+        baseline: null,
+      });
+
+      expect(report.desktop.uiSmokeStatus).toBe('not performed in this workflow');
+      expect(report.status).toBe('incomplete');
+    } finally {
+      if (previousUiStatus === undefined) {
+        delete process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS;
+      } else {
+        process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS = previousUiStatus;
+      }
+    }
+  }, 15_000);
+
   it('writes structured JSON and Markdown with supplied source identity, test evidence, and optional installer state', async () => {
     const projectDirectory = await createGitProjectDirectory();
     const outputDirectory = join(projectDirectory, 'quality-output');

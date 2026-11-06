@@ -115,12 +115,51 @@ jobs:
             ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
           }
           finally {
-            if ($applicationProcess -and -not $applicationProcess.HasExited) {
-              Stop-Process -Id $applicationProcess.Id -Force
+            if ($applicationProcess) {
+              $applicationProcessId = $applicationProcess.Id
+              $processSnapshot = @(Get-CimInstance Win32_Process)
+              $processTree = [System.Collections.Generic.HashSet[int]]::new()
+              [void]$processTree.Add($applicationProcessId)
+              do {
+                $addedProcess = $false
+                foreach ($process in $processSnapshot) {
+                  if (
+                    $processTree.Contains([int]$process.ParentProcessId) -and
+                    $processTree.Add([int]$process.ProcessId)
+                  ) {
+                    $addedProcess = $true
+                  }
+                }
+              } while ($addedProcess)
+
+              foreach ($processId in @($processTree | Where-Object { $_ -ne $applicationProcessId })) {
+                if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+                  Stop-Process -Id $processId -Force
+                }
+              }
+
+              $applicationProcess.Refresh()
+              if (-not $applicationProcess.HasExited) {
+                Stop-Process -Id $applicationProcessId -Force
+              }
               $applicationProcess.WaitForExit(10000)
               $applicationProcess.Refresh()
               if (-not $applicationProcess.HasExited) {
                 throw "Could not terminate the startup smoke process before launching the WebDriver session."
+              }
+
+              $processTreeDeadline = [DateTime]::UtcNow.AddSeconds(10)
+              do {
+                $remainingTreeProcesses = @(
+                  Get-CimInstance Win32_Process | Where-Object { $processTree.Contains([int]$_.ProcessId) }
+                )
+                if ($remainingTreeProcesses.Count -gt 0) {
+                  Start-Sleep -Milliseconds 250
+                }
+              } while ($remainingTreeProcesses.Count -gt 0 -and [DateTime]::UtcNow -lt $processTreeDeadline)
+              if ($remainingTreeProcesses.Count -gt 0) {
+                $remainingIds = ($remainingTreeProcesses | ForEach-Object ProcessId) -join ", "
+                throw "Startup smoke left application/WebView2 processes alive: $remainingIds"
               }
             }
             "startup-smoke-status=$startupSmokeStatus" | Add-Content -Path $env:GITHUB_OUTPUT

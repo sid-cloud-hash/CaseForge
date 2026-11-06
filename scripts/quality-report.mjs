@@ -1323,6 +1323,7 @@ async function readCommandOutput(path, parser, check) {
 
 export async function generateQualityReport(options = {}) {
   const root = resolve(options.projectDirectory ?? projectRoot);
+  const env = options.env ?? process.env;
   const generatedAt = options.generatedAt ?? new Date().toISOString();
   const commit = gitValue(root, ['rev-parse', 'HEAD']);
   const runToken = `${generatedAt.replaceAll(':', '-').replaceAll('.', '-')}-${randomUUID().slice(0, 8)}`;
@@ -1354,26 +1355,13 @@ export async function generateQualityReport(options = {}) {
           reason:
             'The current production build did not pass; existing dist files are not treated as current output.',
         }),
-    measureInstaller(
-      options.env?.CASEFORGE_INSTALLER_PATH ?? process.env.CASEFORGE_INSTALLER_PATH,
-      {
-        sourceCommit:
-          options.env?.CASEFORGE_INSTALLER_SOURCE_COMMIT ??
-          process.env.CASEFORGE_INSTALLER_SOURCE_COMMIT ??
-          commit,
-        workflowUrl:
-          options.env?.CASEFORGE_INSTALLER_WORKFLOW_URL ??
-          process.env.CASEFORGE_INSTALLER_WORKFLOW_URL,
-        signatureStatus:
-          options.env?.CASEFORGE_INSTALLER_SIGNATURE_STATUS ??
-          process.env.CASEFORGE_INSTALLER_SIGNATURE_STATUS,
-        buildStatus:
-          options.env?.CASEFORGE_DESKTOP_BUILD_STATUS ?? process.env.CASEFORGE_DESKTOP_BUILD_STATUS,
-        startupSmokeStatus:
-          options.env?.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS ??
-          process.env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
-      },
-    ),
+    measureInstaller(env.CASEFORGE_INSTALLER_PATH, {
+      sourceCommit: env.CASEFORGE_INSTALLER_SOURCE_COMMIT ?? commit,
+      workflowUrl: env.CASEFORGE_INSTALLER_WORKFLOW_URL,
+      signatureStatus: env.CASEFORGE_INSTALLER_SIGNATURE_STATUS,
+      buildStatus: env.CASEFORGE_DESKTOP_BUILD_STATUS,
+      startupSmokeStatus: env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
+    }),
     readAccessibilityScans(outputDirectory).catch((error) => ({
       status: 'unavailable',
       reason: errorText(error),
@@ -1385,44 +1373,35 @@ export async function generateQualityReport(options = {}) {
   const baseline = Object.hasOwn(options, 'baseline') ? options.baseline : loadedBaseline;
   const report = buildQualityReport({
     generatedAt,
-    source: options.source ?? readGitSource(root, options.env ?? process.env),
-    githubActionsRunUrl: options.githubActionsRunUrl ?? githubRunUrl(options.env ?? process.env),
+    source: options.source ?? readGitSource(root, env),
+    githubActionsRunUrl: options.githubActionsRunUrl ?? githubRunUrl(env),
     commands,
     tests: { unit, e2e },
     accessibility,
     webAssets,
-    desktopBuildDurationMs: optionalDuration(
-      options.env?.CASEFORGE_DESKTOP_BUILD_DURATION_MS ??
-        process.env.CASEFORGE_DESKTOP_BUILD_DURATION_MS,
-    ),
+    desktopBuildDurationMs: optionalDuration(env.CASEFORGE_DESKTOP_BUILD_DURATION_MS),
     installer,
     desktopBuildStatus: optionalStatus(
-      options.env?.CASEFORGE_DESKTOP_BUILD_STATUS ?? process.env.CASEFORGE_DESKTOP_BUILD_STATUS,
+      env.CASEFORGE_DESKTOP_BUILD_STATUS,
       'not performed in this workflow',
     ),
     installerSmokeStatus: optionalStatus(
-      options.env?.CASEFORGE_INSTALLER_SMOKE_STATUS ?? process.env.CASEFORGE_INSTALLER_SMOKE_STATUS,
+      env.CASEFORGE_INSTALLER_SMOKE_STATUS,
       'not performed in this workflow',
     ),
     desktopUiSmokeStatus: optionalStatus(
-      options.env?.CASEFORGE_DESKTOP_UI_SMOKE_STATUS ??
-        process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS,
+      env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS,
       'not performed in this workflow',
     ),
     startupSmokeStatus: optionalStatus(
-      options.env?.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS ??
-        process.env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
+      env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
       'not performed in this workflow',
     ),
     rendererOfflineStatus: optionalStatus(
-      options.env?.CASEFORGE_RENDERER_OFFLINE_STATUS ??
-        process.env.CASEFORGE_RENDERER_OFFLINE_STATUS,
+      env.CASEFORGE_RENDERER_OFFLINE_STATUS,
       'not performed in this workflow',
     ),
-    ownerOfflineStatus: optionalStatus(
-      options.env?.CASEFORGE_OWNER_OFFLINE_STATUS ?? process.env.CASEFORGE_OWNER_OFFLINE_STATUS,
-      'not verified',
-    ),
+    ownerOfflineStatus: optionalStatus(env.CASEFORGE_OWNER_OFFLINE_STATUS, 'not verified'),
     baseline,
   });
   report.artifactDirectory = relative(root, outputDirectory).replaceAll('\\', '/');

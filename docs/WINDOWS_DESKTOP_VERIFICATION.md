@@ -15,8 +15,9 @@ must match per [Microsoft's WebDriver guidance](https://learn.microsoft.com/en-u
 The Tauri implementation follows its
 [WebDriver overview](https://v2.tauri.app/develop/tests/webdriver/) and
 [direct Selenium example](https://v2.tauri.app/develop/tests/webdriver/example/selenium/).
-The app does not ship a WebDriver plugin, debugging port, or additional
-permission.
+The packaged app does not ship a WebDriver plugin, debugging port, or
+additional permission. The test uses Tauri's W3C WebDriver interface, not a
+separate CDP client.
 
 The automated UI journey exercises synthetic Case 001, evidence search, claim
 feedback, report preview, and local Markdown generation. It checks the report
