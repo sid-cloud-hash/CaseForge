@@ -207,12 +207,7 @@ jobs:
             "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
             "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
           ) "WebView2 Runtime"
-          $majorVersion = $edgeVersion.Split(".")[0]
-          $releaseResponse = Invoke-RestMethod -Uri "https://msedgedriver.microsoft.com/LATEST_RELEASE_$majorVersion" -TimeoutSec 30
-          $driverVersion = [regex]::Match(([string]$releaseResponse -replace "`0", ""), '\d+\.\d+\.\d+\.\d+').Value
-          if (-not $driverVersion) {
-            throw "Microsoft Edge WebDriver version response was not a four-part version."
-          }
+          $driverVersion = $edgeVersion
           $driverPrefix = [regex]::Match($driverVersion, '^\d+\.\d+\.\d+').Value
           $edgePrefix = [regex]::Match($edgeVersion, '^\d+\.\d+\.\d+').Value
           $webViewPrefix = [regex]::Match($webViewVersion, '^\d+\.\d+\.\d+').Value

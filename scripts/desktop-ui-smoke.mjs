@@ -167,12 +167,7 @@ try {
 
   const capabilities = new Capabilities();
   capabilities.setBrowserName('wry');
-  capabilities.set('tauri:options', {
-    application: resolve(appBinaryPath),
-    webviewOptions: {
-      additionalBrowserArguments: ['--remote-debugging-port=0'],
-    },
-  });
+  capabilities.set('tauri:options', { application: resolve(appBinaryPath) });
   driver = await new Builder()
     .withCapabilities(capabilities)
     .usingServer(webDriverEndpoint)
