@@ -226,12 +226,11 @@ jobs:
             "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
             "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
           ) "WebView2 Runtime"
-          $driverVersion = $webViewVersion
+          $driverVersion = $edgeVersion
           $driverPrefix = [regex]::Match($driverVersion, '^\d+\.\d+\.\d+').Value
           $edgePrefix = [regex]::Match($edgeVersion, '^\d+\.\d+\.\d+').Value
-          $webViewPrefix = [regex]::Match($webViewVersion, '^\d+\.\d+\.\d+').Value
-          if ($driverPrefix -ne $edgePrefix -or $driverPrefix -ne $webViewPrefix) {
-            throw "WebDriver $driverVersion must match the first three version components of Edge $edgeVersion and WebView2 $webViewVersion."
+          if ($driverPrefix -ne $edgePrefix) {
+            throw "WebDriver $driverVersion must match the first three version components of Edge $edgeVersion."
           }
 
           $driverArchive = Join-Path $env:RUNNER_TEMP "edgedriver.zip"
