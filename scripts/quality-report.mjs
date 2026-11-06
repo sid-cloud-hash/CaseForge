@@ -7,9 +7,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const reportSchemaVersion = 1;
+const defaultCommandTimeoutMs = 5 * 60 * 1000;
 
 function command(name, label, args, options = {}) {
-  return { name, label, executable: options.executable ?? 'npm', args, env: options.env ?? {} };
+  return {
+    name,
+    label,
+    executable: options.executable ?? 'npm',
+    args,
+    env: options.env ?? {},
+    timeoutMs: options.timeoutMs ?? defaultCommandTimeoutMs,
+  };
 }
 
 export function createQualityCommands(outputDirectory, platform = process.platform) {
@@ -21,7 +29,9 @@ export function createQualityCommands(outputDirectory, platform = process.platfo
       : ['playwright', 'install', 'chromium'];
 
   return [
-    command('install', 'npm ci', ['ci']),
+    command('install', 'npm ci --include=dev', ['ci', '--include=dev'], {
+      timeoutMs: 15 * 60 * 1000,
+    }),
     command('format', 'npm run format:check', ['run', 'format:check']),
     command('lint', 'npm run lint', ['run', 'lint']),
     command('typecheck', 'npm run typecheck', ['run', 'typecheck']),
@@ -41,6 +51,7 @@ export function createQualityCommands(outputDirectory, platform = process.platfo
       {
         executable: 'npx',
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0' },
+        timeoutMs: 15 * 60 * 1000,
       },
     ),
     command('e2e', 'npm run test:e2e', ['run', 'test:e2e', '--', '--reporter=json'], {
@@ -99,11 +110,18 @@ export async function runCommands(commands, runner) {
     }
 
     const exitCode = Number.isInteger(execution.exitCode) ? execution.exitCode : null;
+    const timedOut = execution.timedOut === true;
     const unavailable = exitCode === null && execution.errorCode === 'ENOENT';
     results.push({
       name: entry.name,
       command: entry.label,
-      status: exitCode === 0 ? 'passed' : unavailable ? 'unavailable' : 'failed',
+      status: timedOut
+        ? 'failed'
+        : exitCode === 0
+          ? 'passed'
+          : unavailable
+            ? 'unavailable'
+            : 'failed',
       exitCode,
       durationMs: Number.isFinite(execution.durationMs)
         ? execution.durationMs
@@ -112,9 +130,15 @@ export async function runCommands(commands, runner) {
       stderr: execution.stderr ?? '',
       ...(execution.error ? { error: execution.error } : {}),
       ...(execution.errorCode ? { errorCode: execution.errorCode } : {}),
+      ...(timedOut
+        ? {
+            timedOut: true,
+            timeoutMs: execution.timeoutMs ?? entry.timeoutMs ?? defaultCommandTimeoutMs,
+            ...(execution.terminationError ? { terminationError: execution.terminationError } : {}),
+          }
+        : {}),
     });
   }
-
   return results;
 }
 
@@ -181,7 +205,11 @@ export function parseVitestReport(value) {
 
   return {
     status:
-      totals.total > 0 && totals.failed === 0 && totals.skipped === 0 ? 'passed' : 'incomplete',
+      totals.failed > 0
+        ? 'failed'
+        : totals.total > 0 && totals.skipped === 0
+          ? 'passed'
+          : 'incomplete',
     ...totals,
     suites,
   };
@@ -211,6 +239,11 @@ function collectPlaywrightTests(suites, parents = []) {
           name: [...path, spec.title ?? '(unnamed test)'].join(' › '),
           status,
           flaky: status === 'passed' && results.some((result) => result.status !== 'passed'),
+          attempts: results.map((result, index) => ({
+            retry: Number.isInteger(result.retry) ? result.retry : index,
+            status: result.status ?? 'unknown',
+            ...(result.error?.message ? { error: result.error.message } : {}),
+          })),
         });
       }
     }
@@ -224,6 +257,11 @@ function collectPlaywrightTests(suites, parents = []) {
         flaky:
           actualStatus === 'passed' &&
           (test.results ?? []).some((result) => result.status !== 'passed'),
+        attempts: (test.results ?? []).map((result, index) => ({
+          retry: Number.isInteger(result.retry) ? result.retry : index,
+          status: result.status ?? 'unknown',
+          ...(result.error?.message ? { error: result.error.message } : {}),
+        })),
       });
     }
 
@@ -256,7 +294,11 @@ export function parsePlaywrightReport(value) {
 
   return {
     status:
-      totals.total > 0 && totals.failed === 0 && totals.skipped === 0 ? 'passed' : 'incomplete',
+      totals.failed > 0
+        ? 'failed'
+        : totals.total > 0 && totals.skipped === 0 && totals.flaky === 0
+          ? 'passed'
+          : 'incomplete',
     ...totals,
     tests,
   };
@@ -406,6 +448,23 @@ function buildScorecard(report) {
     e2e.tests,
     'completes the full learner journey using only the keyboard',
   );
+  const testSummaries = [unit, e2e];
+  const functionalStatus = testSummaries.some(
+    (summary) => !summary || summary.status === 'unavailable',
+  )
+    ? 'unavailable'
+    : testSummaries.some((summary) => summary.status === 'failed' || summary.failed > 0)
+      ? 'needs attention'
+      : testSummaries.every(
+            (summary) =>
+              summary.status === 'passed' &&
+              summary.total > 0 &&
+              summary.passed === summary.total &&
+              summary.failed === 0 &&
+              summary.skipped === 0,
+          )
+        ? 'automated evidence'
+        : 'incomplete';
 
   return [
     {
@@ -417,7 +476,7 @@ function buildScorecard(report) {
     },
     {
       area: 'Functional correctness',
-      status: unit?.failed || e2e?.failed ? 'needs attention' : 'automated evidence',
+      status: functionalStatus,
       evidence: `Unit/component tests: ${unit?.passed ?? 'unavailable'} passed of ${unit?.total ?? 'unavailable'}; browser tests: ${e2e?.passed ?? 'unavailable'} passed of ${e2e?.total ?? 'unavailable'}.`,
       remaining: 'Automated paths do not establish learner outcomes.',
     },
@@ -473,26 +532,32 @@ function buildScorecard(report) {
       area: 'Offline reliability',
       status:
         report.desktop.offlineStatus === 'passed' ? 'owner evidence supplied' : 'not verified',
-      evidence: `Installed-app offline learner-flow/export check: ${report.desktop.offlineStatus}.`,
-      remaining: 'A complete offline desktop learner journey has not been verified by automation.',
+      evidence: `Owner OS-level offline learner-flow/export check: ${report.desktop.offlineStatus}; renderer offline emulation: ${report.desktop.rendererOfflineStatus}.`,
+      remaining:
+        'Renderer offline emulation is not an OS-level network-disconnection test; owner verification remains required.',
     },
     {
       area: 'Installer reliability',
       status:
-        report.desktop.installer.status === 'available' ? 'artifact measured' : 'not verified',
+        report.desktop.installer.status === 'available' &&
+        ['success', 'passed'].includes(report.desktop.uiSmokeStatus.toLowerCase())
+          ? 'artifact and installed UI measured'
+          : report.desktop.installer.status === 'available'
+            ? 'artifact measured'
+            : 'not verified',
       evidence:
         report.desktop.installer.status === 'available'
-          ? `${report.desktop.installer.filename}: ${report.desktop.installer.bytes} bytes; signature: ${report.desktop.installer.signatureStatus}; build: ${report.desktop.installer.buildStatus}; startup smoke: ${report.desktop.installer.startupSmokeStatus}.`
+          ? `${report.desktop.installer.filename}: ${report.desktop.installer.bytes} bytes; signature: ${report.desktop.installer.signatureStatus}; build: ${report.desktop.installer.buildStatus}; install/startup workflow: ${report.desktop.installerSmokeStatus}; startup smoke: ${report.desktop.installer.startupSmokeStatus}; installed UI smoke: ${report.desktop.uiSmokeStatus}.`
           : report.desktop.installer.reason,
-      remaining:
-        'Process startup does not verify the rendered GUI or full offline learner journey.',
+      remaining: 'Actual OS-level offline use and owner visual review remain unverified.',
     },
     {
       area: 'Testing and regression stability',
-      status:
-        unit?.status === 'passed' && e2e?.status === 'passed'
+      status: [unit, e2e].some((summary) => summary?.status === 'failed' || summary?.failed > 0)
+        ? 'needs attention'
+        : unit?.status === 'passed' && e2e?.status === 'passed'
           ? 'automated checks passed'
-          : 'needs attention',
+          : 'incomplete',
       evidence: `Unit/component tests: ${unit?.total ?? 'unavailable'}; browser tests: ${e2e?.total ?? 'unavailable'}; skipped counts are reported separately.`,
       remaining: 'This report is one evaluation; it does not establish a long-term flake rate.',
     },
@@ -566,6 +631,60 @@ function buildRecommendations(report) {
       evidence: failedChecks.map((check) => `${check.command}: ${check.status}`).join('; '),
     });
   }
+  if ([report.tests.unit, report.tests.e2e].some((summary) => summary?.flaky > 0)) {
+    const flakyCount = [report.tests.unit, report.tests.e2e].reduce(
+      (total, summary) => total + (summary?.flaky ?? 0),
+      0,
+    );
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Investigate flaky test retries and rerun the affected journey; a retried pass is not a clean stability result.',
+      evidence: `${flakyCount} flaky browser retries were observed; flaky passes are not classified as hard product failures.`,
+    });
+  }
+  if (
+    [report.tests.unit, report.tests.e2e].some((summary) => !summary || summary.status !== 'passed')
+  ) {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Restore complete, passing unit/component and browser test evidence before describing functional correctness as verified.',
+      evidence: `Unit/component tests: ${report.tests.unit?.status ?? 'unavailable'}; browser tests: ${report.tests.e2e?.status ?? 'unavailable'}.`,
+    });
+  }
+  if (report.source.dirty !== false) {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Commit or discard working-tree changes and rerun the evaluation against a clean source revision.',
+      evidence: `Working tree dirty: ${report.source.dirty === null ? 'not verified' : 'yes'}; dirty paths: ${report.source.dirtyPathCount ?? 'unavailable'}.`,
+    });
+  }
+  if (['mismatch', 'unavailable'].includes(report.source.identityStatus)) {
+    recommendations.push({
+      priority: 'medium',
+      recommendation:
+        'Verify the GitHub Actions checkout SHA and event-specific source SHA before treating this report as reproducible.',
+      evidence: `CI source identity status: ${report.source.identityStatus}.`,
+    });
+  }
+  if (report.desktop.uiSmokeStatus.toLowerCase() === 'failure') {
+    recommendations.push({
+      priority: 'high',
+      recommendation:
+        'Investigate the installed WebView2 UI smoke failure before accepting the desktop artifact.',
+      evidence: 'The installed-app browser journey did not complete successfully.',
+    });
+  }
+  if (['failure', 'failed'].includes(report.desktop.installerSmokeStatus.toLowerCase())) {
+    recommendations.push({
+      priority: 'high',
+      recommendation:
+        'Investigate the fresh Windows installer installation and startup smoke before accepting the desktop artifact.',
+      evidence: `Installer installation/startup workflow status: ${report.desktop.installerSmokeStatus}.`,
+    });
+  }
   if (report.accessibility.totals.critical + report.accessibility.totals.serious > 0) {
     recommendations.push({
       priority: 'high',
@@ -595,7 +714,7 @@ function buildRecommendations(report) {
       priority: 'medium',
       recommendation:
         'Verify the installed desktop application can complete the learner journey and export a report offline.',
-      evidence: 'No owner-verified offline learner-flow result was supplied.',
+      evidence: `Owner OS-level offline check: ${report.desktop.offlineStatus}; renderer emulation: ${report.desktop.rendererOfflineStatus}.`,
     });
   }
   recommendations.push({
@@ -605,7 +724,15 @@ function buildRecommendations(report) {
     evidence: 'These human evaluations are not established by automated checks.',
   });
 
-  return recommendations;
+  const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+  return recommendations
+    .map((recommendation, index) => ({ recommendation, index }))
+    .sort(
+      (left, right) =>
+        priorityOrder[left.recommendation.priority] -
+          priorityOrder[right.recommendation.priority] || left.index - right.index,
+    )
+    .map(({ recommendation }) => recommendation);
 }
 
 export function compareBaseline(current, baseline) {
@@ -704,8 +831,11 @@ export function buildQualityReport(input) {
     desktop: {
       installer: input.installer,
       buildStatus: input.desktopBuildStatus,
+      installerSmokeStatus: input.installerSmokeStatus ?? 'not performed in this workflow',
       startupSmokeStatus: input.startupSmokeStatus,
-      offlineStatus: input.offlineStatus,
+      uiSmokeStatus: input.desktopUiSmokeStatus ?? 'not performed in this workflow',
+      rendererOfflineStatus: input.rendererOfflineStatus ?? 'not performed in this workflow',
+      offlineStatus: input.ownerOfflineStatus ?? 'not verified',
     },
     privacy: {
       status:
@@ -726,8 +856,16 @@ export function buildQualityReport(input) {
       { check: 'Manual screen-reader review', status: 'not verified' },
       { check: 'Owner visual review of installed Windows application', status: 'not verified' },
       {
+        check: 'Installed WebView2 UI smoke via Tauri W3C WebDriver',
+        status: input.desktopUiSmokeStatus ?? 'not performed in this workflow',
+      },
+      {
+        check: 'Installed WebView2 renderer offline emulation',
+        status: input.rendererOfflineStatus ?? 'not performed in this workflow',
+      },
+      {
         check: 'Complete installed-app offline learner flow and report export',
-        status: input.offlineStatus,
+        status: input.ownerOfflineStatus ?? 'not verified',
       },
       { check: 'Voluntary external learner/instructor feedback', status: 'not collected' },
       { check: 'Firefox and WebKit browser verification', status: 'not run' },
@@ -737,25 +875,49 @@ export function buildQualityReport(input) {
   const commandFailures = report.commands.some((check) => check.status === 'failed');
   const commandUnavailable = report.commands.some((check) => check.status === 'unavailable');
   const tests = [report.tests.unit, report.tests.e2e];
-  const testFailures = tests.some(
-    (summary) => summary?.status === 'unavailable' || summary?.failed > 0,
-  );
+  const testFailures = tests.some((summary) => summary?.status === 'failed' || summary?.failed > 0);
   const testSkipped = tests.some((summary) => summary?.skipped > 0);
+  const testCountsIncomplete = tests.some((summary) => {
+    if (!summary || summary.status === 'unavailable') return false;
+    const counts = [summary.total, summary.passed, summary.failed, summary.skipped];
+    return (
+      !counts.every(Number.isSafeInteger) ||
+      counts.some((count) => count < 0) ||
+      summary.total === 0 ||
+      summary.passed + summary.failed + summary.skipped !== summary.total
+    );
+  });
   const axeFindings = report.accessibility.totals.critical + report.accessibility.totals.serious;
-  const testIncomplete = tests.some((summary) => summary?.status === 'incomplete');
+  const testIncomplete = tests.some(
+    (summary) => !summary || ['unavailable', 'incomplete'].includes(summary.status),
+  );
+  const installedUiEvidenceIncomplete =
+    report.desktop.installer.status === 'available' &&
+    !['success', 'passed'].includes(report.desktop.uiSmokeStatus.toLowerCase());
   const incompleteEvidence =
     report.accessibility.status !== 'available' ||
     commandUnavailable ||
     testSkipped ||
-    testIncomplete;
-  const desktopFailure = [report.desktop.buildStatus, report.desktop.startupSmokeStatus].some(
-    (status) => ['failure', 'failed', 'cancelled'].includes(status.toLowerCase()),
-  );
-  const desktopSkipped = [report.desktop.buildStatus, report.desktop.startupSmokeStatus].some(
-    (status) => status.toLowerCase() === 'skipped',
-  );
+    testCountsIncomplete ||
+    testIncomplete ||
+    installedUiEvidenceIncomplete ||
+    report.source.dirty !== false ||
+    report.source.identityStatus === 'mismatch' ||
+    report.source.identityStatus === 'unavailable';
+  const desktopFailure = [
+    report.desktop.buildStatus,
+    report.desktop.installerSmokeStatus,
+    report.desktop.startupSmokeStatus,
+    report.desktop.uiSmokeStatus,
+  ].some((status) => ['failure', 'failed', 'cancelled'].includes(status.toLowerCase()));
+  const desktopSkipped = [
+    report.desktop.installerSmokeStatus,
+    report.desktop.buildStatus,
+    report.desktop.startupSmokeStatus,
+    report.desktop.uiSmokeStatus,
+  ].some((status) => ['skipped', 'not run'].includes(status.toLowerCase()));
   report.baselineComparison = compareBaseline(report, input.baseline);
-  const sourceUnavailable = !report.source.commit || !report.source.branch;
+  const sourceUnavailable = !report.source.testedCheckoutSha || !report.source.sourceBranch;
 
   report.status =
     commandFailures || testFailures || axeFindings > 0 || desktopFailure
@@ -786,13 +948,15 @@ function formatBytes(bytes) {
 function commandDetails(report) {
   return report.commands
     .map((check) => {
-      const diagnostic = [check.stdout, check.stderr, check.error].filter(Boolean).join('\n');
+      const diagnostic = [check.stdout, check.stderr, check.error, check.terminationError]
+        .filter(Boolean)
+        .join('\n');
       const safeDiagnostic = diagnostic
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;');
       return [
-        `<details><summary>${escapeMarkdown(check.command)} — ${check.status} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
+        `<details><summary>${escapeMarkdown(check.command)} — ${check.status}${check.timedOut ? ` (timed out after ${check.timeoutMs} ms)` : ''} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
         '',
         safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
         '',
@@ -855,9 +1019,15 @@ export function renderMarkdown(report) {
 ## Executive status
 
 - **Evaluation:** ${report.status.toUpperCase()}
-- **Source commit:** \`${report.source.commit ?? 'unavailable'}\`
-- **Branch:** \`${report.source.branch ?? 'unavailable'}\`
-- **Working tree dirty:** ${report.source.dirty === null ? 'not verified' : report.source.dirty ? 'yes' : 'no'}
+- **Tested checkout SHA:** \`${report.source.testedCheckoutSha ?? 'unavailable'}\`
+- **GitHub action SHA:** \`${report.source.actionSha ?? 'not available'}\`
+- **GitHub Actions event:** \`${report.source.eventName ?? 'not available'}\`
+- **PR head SHA:** \`${report.source.pullRequestHeadSha ?? 'not applicable'}\`
+- **Pushed commit SHA:** \`${report.source.pushedCommitSha ?? 'not applicable'}\`
+- **CI source identity:** ${report.source.identityStatus ?? 'not verified'}
+- **Base branch:** \`${report.source.baseBranch ?? 'not applicable'}\`
+- **Source branch:** \`${report.source.sourceBranch ?? 'unavailable'}\`
+- **Working tree dirty:** ${report.source.dirty === null ? 'not verified' : report.source.dirty ? `yes (${report.source.dirtyPathCount ?? 'unknown'} paths)` : 'no'}
 - **Generated:** ${report.generatedAt}
 - **GitHub Actions run:** ${report.githubActionsRunUrl ?? 'not available for this run'}
 - **CI report artifact directory:** \`${report.artifactDirectory}\`
@@ -867,7 +1037,7 @@ export function renderMarkdown(report) {
 - Unit/component: ${unit?.status ?? 'unavailable'} — ${unit?.passed ?? 0}/${unit?.total ?? 'unknown'} passed, ${unit?.failed ?? 'unknown'} failed, ${unit?.skipped ?? 'unknown'} skipped across ${unit?.suites?.length ?? 'unknown'} suites.
 - Unit suites and test names: ${unit?.suites?.map((suite) => `${escapeMarkdown(suite.name)}: ${suite.tests.map((test) => `${escapeMarkdown(test.name)} (${test.status})`).join(', ')}`).join('; ') ?? 'unavailable'}.
 - Browser E2E: ${e2e?.status ?? 'unavailable'} — ${e2e?.passed ?? 0}/${e2e?.total ?? 'unknown'} passed, ${e2e?.failed ?? 'unknown'} failed, ${e2e?.skipped ?? 'unknown'} skipped; ${e2e?.flaky ?? 'unknown'} flaky.
-- Browser test names: ${e2e?.tests?.map((test) => escapeMarkdown(test.name)).join('; ') ?? 'unavailable'}.
+- Browser test names and retry history: ${e2e?.tests?.map((test) => `${escapeMarkdown(test.name)} (${test.status}${test.flaky ? `; flaky retries: ${test.attempts?.map((attempt) => `retry ${attempt.retry}: ${attempt.status}`).join(', ')}` : ''})`).join('; ') ?? 'unavailable'}.
 - Build command: ${commandStatus(report.commands, 'build')}; duration ${report.performance.buildDurationMs ?? 'unavailable'} ms.
 
 ## Accessibility
@@ -895,10 +1065,13 @@ No runtime performance budget is asserted; the report records byte measurements 
 
 - Installer: ${installer}
 - Desktop build status supplied by workflow: ${escapeMarkdown(report.desktop.buildStatus)}.
+- Installer install/startup workflow status: ${escapeMarkdown(report.desktop.installerSmokeStatus)}.
 - Desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.
 - Startup smoke status supplied by workflow: ${escapeMarkdown(report.desktop.startupSmokeStatus)}.
-- Full offline learner-flow/export check: ${escapeMarkdown(report.desktop.offlineStatus)}.
-- Process startup alone does not establish rendered UI or offline workflow correctness.
+- Installed WebView2 UI smoke status: ${escapeMarkdown(report.desktop.uiSmokeStatus)}.
+- Renderer offline-emulation status: ${escapeMarkdown(report.desktop.rendererOfflineStatus)}.
+- Owner OS-level offline check: ${escapeMarkdown(report.desktop.offlineStatus)}.
+- The installed UI smoke uses Tauri's documented W3C WebDriver route and the installed executable. It checks WebView resource-timing entries for external HTTP(S) origins; this is not comprehensive network monitoring or OS-level isolation. The WebView2 bootstrapper may need network access during first install. Renderer offline emulation is not performed by this workflow.
 
 ## Privacy
 
@@ -934,10 +1107,60 @@ ${commandDetails(report)}
 `;
 }
 
-function defaultRunner(projectDirectory, platform) {
+function terminateProcessTree(child, platform) {
+  if (!child.pid) {
+    return Promise.resolve('The command process did not expose a process ID.');
+  }
+
+  if (platform === 'win32') {
+    return new Promise((resolveTermination) => {
+      const terminator = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      terminator.once('error', (error) => {
+        child.kill();
+        resolveTermination(errorText(error));
+      });
+      terminator.once('close', (exitCode) => {
+        if (exitCode === 0 || child.exitCode !== null || child.signalCode !== null) {
+          resolveTermination(null);
+          return;
+        }
+
+        child.kill();
+        resolveTermination(`taskkill.exe exited with code ${exitCode}.`);
+      });
+    });
+  }
+
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+    return Promise.resolve(null);
+  } catch (error) {
+    if (error?.code === 'ESRCH') {
+      return Promise.resolve(null);
+    }
+
+    try {
+      child.kill('SIGKILL');
+    } catch (fallbackError) {
+      return Promise.resolve(
+        `${errorText(error)}; fallback termination failed: ${errorText(fallbackError)}`,
+      );
+    }
+    return Promise.resolve(errorText(error));
+  }
+}
+
+export function createCommandRunner(projectDirectory, platform = process.platform) {
   return (entry) => {
     let executable = entry.executable;
     let args = entry.args;
+    const timeoutMs =
+      Number.isSafeInteger(entry.timeoutMs) && entry.timeoutMs > 0
+        ? entry.timeoutMs
+        : defaultCommandTimeoutMs;
 
     if (platform === 'win32' && entry.executable === 'npm') {
       if (!process.env.npm_execpath) {
@@ -962,11 +1185,25 @@ function defaultRunner(projectDirectory, platform) {
       const child = spawn(executable, args, {
         cwd: projectDirectory,
         env: { ...process.env, ...entry.env },
+        detached: platform !== 'win32',
         shell: false,
         windowsHide: true,
       });
       let stdout = '';
       let stderr = '';
+      let timedOut = false;
+      let terminationError = null;
+      let termination;
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        termination = terminateProcessTree(child, platform).then((error) => {
+          terminationError = error;
+          if (error) {
+            stderr += `\nProcess-tree termination diagnostic: ${error}`;
+          }
+        });
+      }, timeoutMs);
+
       child.stdout?.setEncoding('utf8').on('data', (chunk) => {
         stdout += chunk;
       });
@@ -974,6 +1211,7 @@ function defaultRunner(projectDirectory, platform) {
         stderr += chunk;
       });
       child.once('error', (error) => {
+        clearTimeout(timeout);
         resolveExecution({
           exitCode: null,
           errorCode: error.code,
@@ -983,8 +1221,26 @@ function defaultRunner(projectDirectory, platform) {
           durationMs: Date.now() - startedAt,
         });
       });
-      child.once('close', (exitCode) => {
-        resolveExecution({ exitCode, stdout, stderr, durationMs: Date.now() - startedAt });
+      child.once('close', async (exitCode) => {
+        clearTimeout(timeout);
+        if (termination) {
+          await termination;
+        }
+        resolveExecution({
+          exitCode,
+          stdout,
+          stderr,
+          durationMs: Date.now() - startedAt,
+          ...(timedOut
+            ? {
+                timedOut: true,
+                timeoutMs,
+                error: `Command timed out after ${timeoutMs} ms.`,
+                errorCode: 'ETIMEDOUT',
+                ...(terminationError ? { terminationError } : {}),
+              }
+            : {}),
+        });
       });
     });
   };
@@ -993,13 +1249,48 @@ function defaultRunner(projectDirectory, platform) {
 function readGitSource(root, env = process.env) {
   const dirtyPaths =
     gitValue(root, ['status', '--porcelain'])?.split(/\r?\n/).filter(Boolean) ?? null;
+  const testedCheckoutSha = gitValue(root, ['rev-parse', 'HEAD']);
+  const eventName = env.GITHUB_EVENT_NAME ?? null;
+  const pullRequestHeadSha =
+    eventName === 'pull_request' ? env.CASEFORGE_PR_HEAD_SHA || null : null;
+  const pushedCommitSha = eventName === 'push' ? env.GITHUB_SHA || null : null;
+  const actionSha = env.GITHUB_SHA || null;
+  const baseBranch = eventName === 'pull_request' ? env.GITHUB_BASE_REF || null : null;
+  const sourceBranch =
+    eventName === 'pull_request'
+      ? env.GITHUB_HEAD_REF || null
+      : eventName === 'push'
+        ? env.GITHUB_REF_NAME || null
+        : gitValue(root, ['branch', '--show-current']) || null;
+  let identityStatus = 'not applicable';
+
+  if (eventName === 'pull_request') {
+    if (!testedCheckoutSha || !actionSha || !pullRequestHeadSha || !baseBranch || !sourceBranch) {
+      identityStatus = 'unavailable';
+    } else if (testedCheckoutSha !== actionSha) {
+      identityStatus = 'mismatch';
+    } else {
+      identityStatus = 'verified';
+    }
+  } else if (eventName === 'push') {
+    if (!testedCheckoutSha || !actionSha || !pushedCommitSha || !sourceBranch) {
+      identityStatus = 'unavailable';
+    } else if (testedCheckoutSha !== actionSha || pushedCommitSha !== actionSha) {
+      identityStatus = 'mismatch';
+    } else {
+      identityStatus = 'verified';
+    }
+  }
+
   return {
-    commit: gitValue(root, ['rev-parse', 'HEAD']),
-    branch:
-      gitValue(root, ['branch', '--show-current']) ||
-      env.GITHUB_HEAD_REF ||
-      env.GITHUB_REF_NAME ||
-      null,
+    testedCheckoutSha,
+    actionSha,
+    eventName,
+    pullRequestHeadSha,
+    pushedCommitSha,
+    identityStatus,
+    baseBranch,
+    sourceBranch,
     dirty: dirtyPaths === null ? null : dirtyPaths.length > 0,
     dirtyPathCount: dirtyPaths?.length ?? null,
   };
@@ -1044,7 +1335,7 @@ export async function generateQualityReport(options = {}) {
   const commandList = createQualityCommands(outputDirectory, options.platform ?? process.platform);
   const commands = await runCommands(
     commandList,
-    options.runner ?? defaultRunner(root, options.platform ?? process.platform),
+    options.runner ?? createCommandRunner(root, options.platform ?? process.platform),
   );
   const unitCheck = commands.find((check) => check.name === 'unit');
   const e2eCheck = commands.find((check) => check.name === 'e2e');
@@ -1109,13 +1400,27 @@ export async function generateQualityReport(options = {}) {
       options.env?.CASEFORGE_DESKTOP_BUILD_STATUS ?? process.env.CASEFORGE_DESKTOP_BUILD_STATUS,
       'not performed in this workflow',
     ),
+    installerSmokeStatus: optionalStatus(
+      options.env?.CASEFORGE_INSTALLER_SMOKE_STATUS ?? process.env.CASEFORGE_INSTALLER_SMOKE_STATUS,
+      'not performed in this workflow',
+    ),
+    desktopUiSmokeStatus: optionalStatus(
+      options.env?.CASEFORGE_DESKTOP_UI_SMOKE_STATUS ??
+        process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS,
+      'not performed in this workflow',
+    ),
     startupSmokeStatus: optionalStatus(
       options.env?.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS ??
         process.env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
       'not performed in this workflow',
     ),
-    offlineStatus: optionalStatus(
-      options.env?.CASEFORGE_OFFLINE_SMOKE_STATUS ?? process.env.CASEFORGE_OFFLINE_SMOKE_STATUS,
+    rendererOfflineStatus: optionalStatus(
+      options.env?.CASEFORGE_RENDERER_OFFLINE_STATUS ??
+        process.env.CASEFORGE_RENDERER_OFFLINE_STATUS,
+      'not performed in this workflow',
+    ),
+    ownerOfflineStatus: optionalStatus(
+      options.env?.CASEFORGE_OWNER_OFFLINE_STATUS ?? process.env.CASEFORGE_OWNER_OFFLINE_STATUS,
       'not verified',
     ),
     baseline,

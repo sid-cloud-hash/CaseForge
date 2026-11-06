@@ -13,6 +13,7 @@ jobs:
   build:
     name: Build and smoke-test Windows x64 installer
     runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -32,10 +33,11 @@ jobs:
           rust-src-dir: src-tauri
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Build the NSIS installer
         id: desktop-build
+        timeout-minutes: 30
         shell: pwsh
         run: |
           $stopwatch = [Diagnostics.Stopwatch]::StartNew()
@@ -49,9 +51,11 @@ jobs:
 
       - name: Install and launch the packaged application
         id: installer-smoke
+        timeout-minutes: 10
         shell: pwsh
         env:
           SOURCE_COMMIT: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           $bundleDirectory = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
           $setupFiles = @(Get-ChildItem -Path $bundleDirectory -Filter "*-setup.exe" -File -Recurse)
@@ -75,29 +79,147 @@ jobs:
             throw "Expected one installed application executable, found $($applicationExecutables.Count)."
           }
 
-          $applicationProcess = Start-Process -FilePath $applicationExecutables[0].FullName -PassThru
-          Start-Sleep -Seconds 8
-          $applicationProcess.Refresh()
-          if ($applicationProcess.HasExited) {
-            throw "The installed application exited during the startup smoke test with code $($applicationProcess.ExitCode)."
-          }
-          Stop-Process -Id $applicationProcess.Id -Force
+          $applicationPath = $applicationExecutables[0].FullName
+          "application-path=$applicationPath" | Add-Content -Path $env:GITHUB_OUTPUT
+          $applicationProcess = $null
+          $startupSmokeStatus = "not run"
+          try {
+            $installer = Get-Item -Path $installerPath
+            $sha256 = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash
+            $signatureStatus = (Get-AuthenticodeSignature -FilePath $installerPath).Status.ToString()
+            "signature-status=$signatureStatus" | Add-Content -Path $env:GITHUB_OUTPUT
 
-          $installer = Get-Item -Path $installerPath
-          $sha256 = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash
-          $signatureStatus = (Get-AuthenticodeSignature -FilePath $installerPath).Status.ToString()
-          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-          "signature-status=$signatureStatus" | Add-Content -Path $env:GITHUB_OUTPUT
+            $applicationProcess = Start-Process -FilePath $applicationPath -PassThru
+            Start-Sleep -Seconds 8
+            $applicationProcess.Refresh()
+            if ($applicationProcess.HasExited) {
+              $startupSmokeStatus = "failure"
+              throw "The installed application exited during the startup smoke test with code $($applicationProcess.ExitCode)."
+            }
+            $startupSmokeStatus = "passed"
+
+            $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            $prHeadSha = if ($env:PR_HEAD_SHA) { $env:PR_HEAD_SHA } else { "not applicable" }
+            @(
+              "## Windows installer artifact"
+              ""
+              "- Tested checkout commit: ``$env:SOURCE_COMMIT``"
+              "- PR source head SHA: ``$prHeadSha``"
+              "- Workflow run: $runUrl"
+              "- Installer: ``CaseForge-Setup-x64.exe``"
+              "- Size: $($installer.Length) bytes"
+              "- SHA-256: ``$sha256``"
+              "- Startup smoke: silent install succeeded; installed application process remained running for 8 seconds."
+              "- Offline scope: UI automation does not test OS-level network disconnection; that remains an owner check."
+              "- WebView2's download bootstrapper may require internet during first installation when the runtime is absent."
+            ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+          }
+          finally {
+            if ($applicationProcess -and -not $applicationProcess.HasExited) {
+              Stop-Process -Id $applicationProcess.Id -Force
+              $applicationProcess.WaitForExit(10000)
+              $applicationProcess.Refresh()
+              if (-not $applicationProcess.HasExited) {
+                throw "Could not terminate the startup smoke process before launching the WebDriver session."
+              }
+            }
+            "startup-smoke-status=$startupSmokeStatus" | Add-Content -Path $env:GITHUB_OUTPUT
+          }
+
+      - name: Install pinned Tauri WebDriver
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --locked --version 2.1.0
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          $tauriDriverPath = Join-Path $env:USERPROFILE ".cargo\bin\tauri-driver.exe"
+          if (-not (Test-Path -Path $tauriDriverPath -PathType Leaf)) {
+            throw "tauri-driver was not installed at the expected path: $tauriDriverPath"
+          }
+          & $tauriDriverPath --help
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          "TAURI_DRIVER_PATH=$tauriDriverPath" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Install matching Microsoft Edge WebDriver
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          function Get-RegistryVersion([string[]] $Paths, [string] $ProductName) {
+            foreach ($path in $Paths) {
+              if (Test-Path -Path $path) {
+                $version = (Get-ItemProperty -Path $path -Name pv -ErrorAction SilentlyContinue).pv
+                if ($version -match '^\d+\.\d+\.\d+\.\d+$') {
+                  return $version
+                }
+              }
+            }
+            throw "Could not read the installed $ProductName version from Edge Update."
+          }
+
+          $edgeVersion = Get-RegistryVersion @(
+            "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}"
+          ) "Microsoft Edge"
+          $webViewVersion = Get-RegistryVersion @(
+            "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          ) "WebView2 Runtime"
+          $majorVersion = $edgeVersion.Split(".")[0]
+          $releaseResponse = Invoke-RestMethod -Uri "https://msedgedriver.microsoft.com/LATEST_RELEASE_$majorVersion" -TimeoutSec 30
+          $driverVersion = [regex]::Match(([string]$releaseResponse -replace "`0", ""), '\d+\.\d+\.\d+\.\d+').Value
+          if (-not $driverVersion) {
+            throw "Microsoft Edge WebDriver version response was not a four-part version."
+          }
+          $driverPrefix = [regex]::Match($driverVersion, '^\d+\.\d+\.\d+').Value
+          $edgePrefix = [regex]::Match($edgeVersion, '^\d+\.\d+\.\d+').Value
+          $webViewPrefix = [regex]::Match($webViewVersion, '^\d+\.\d+\.\d+').Value
+          if ($driverPrefix -ne $edgePrefix -or $driverPrefix -ne $webViewPrefix) {
+            throw "WebDriver $driverVersion must match the first three version components of Edge $edgeVersion and WebView2 $webViewVersion."
+          }
+
+          $driverArchive = Join-Path $env:RUNNER_TEMP "edgedriver.zip"
+          $driverDirectory = Join-Path $env:RUNNER_TEMP "edgedriver"
+          Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$driverVersion/edgedriver_win64.zip" -OutFile $driverArchive -TimeoutSec 90
+          Expand-Archive -Path $driverArchive -DestinationPath $driverDirectory -Force
+          $driverExecutables = @(Get-ChildItem -Path $driverDirectory -Filter "msedgedriver.exe" -File -Recurse)
+          if ($driverExecutables.Count -ne 1) {
+            throw "Expected one msedgedriver.exe in the Microsoft archive, found $($driverExecutables.Count)."
+          }
+          $driverExecutable = $driverExecutables[0].FullName
+          $driverOutput = (& $driverExecutable --version | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $driverOutput -notmatch [regex]::Escape($driverPrefix)) {
+            throw "The downloaded Edge WebDriver did not report the expected compatible version: $driverOutput"
+          }
+          $driverDirectory | Add-Content -Path $env:GITHUB_PATH
+          $env:PATH = "$driverDirectory;$env:PATH"
+          Write-Output "Microsoft Edge: $edgeVersion"
+          Write-Output "WebView2 Runtime: $webViewVersion"
+          Write-Output "Microsoft Edge WebDriver: $driverOutput"
+
+      - name: Run installed-app UI smoke through Tauri WebDriver
+        id: desktop-ui-smoke
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          CASEFORGE_APP_BINARY: ${{ steps.installer-smoke.outputs.application-path }}
+          CASEFORGE_DESKTOP_UI_SCREENSHOT: artifacts\CaseForge-Desktop-UI.png
+        run: |
+          npm run test:desktop-ui
+          $exitCode = $LASTEXITCODE
+          if ($exitCode -ne 0) {
+            exit $exitCode
+          }
           @(
-            "## Windows installer artifact"
+            "## Installed UI smoke"
             ""
-            "- Source commit: ``$env:SOURCE_COMMIT``"
-            "- Workflow run: $runUrl"
-            "- Installer: ``CaseForge-Setup-x64.exe``"
-            "- Size: $($installer.Length) bytes"
-            "- SHA-256: ``$sha256``"
-            "- Smoke test: silent install succeeded; installed application process remained running for 8 seconds."
-            "- Manual review still required for visual UI behavior and offline operation on a Windows machine."
+            "- Status: passed through Tauri's documented W3C WebDriver route."
+            "- Target: the executable from the silent-install directory."
+            "- Journey: synthetic Case 001, evidence search, claim feedback, report preview, and local Markdown Blob generation."
+            "- Network observation: no external HTTP(S) origins in WebView Resource Timing entries; this is not comprehensive network monitoring or OS-level network isolation."
           ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 
       - name: Run quality evaluation with this Windows installer
@@ -110,7 +232,11 @@ jobs:
           CASEFORGE_INSTALLER_SIGNATURE_STATUS: ${{ steps.installer-smoke.outputs.signature-status }}
           CASEFORGE_DESKTOP_BUILD_STATUS: ${{ steps.desktop-build.outcome }}
           CASEFORGE_DESKTOP_BUILD_DURATION_MS: ${{ steps.desktop-build.outputs.duration-ms }}
-          CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: ${{ steps.installer-smoke.outcome }}
+          CASEFORGE_INSTALLER_SMOKE_STATUS: ${{ steps.installer-smoke.outcome }}
+          CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: ${{ steps.installer-smoke.outputs.startup-smoke-status }}
+          CASEFORGE_DESKTOP_UI_SMOKE_STATUS: ${{ steps.desktop-ui-smoke.outputs.ui-smoke-status }}
+          CASEFORGE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        timeout-minutes: 30
         run: npm run quality:report
 
       - name: Upload Windows quality reports
@@ -123,9 +249,19 @@ jobs:
           retention-days: 14
 
       - name: Upload installer artifact
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: CaseForge-Setup-x64
           path: artifacts/CaseForge-Setup-x64.exe
-          if-no-files-found: error
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload installed UI screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CaseForge-Desktop-UI
+          path: artifacts/CaseForge-Desktop-UI.png
+          if-no-files-found: ignore
           retention-days: 14

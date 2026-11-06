@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildQualityReport,
   compareBaseline,
+  createCommandRunner,
   createQualityCommands,
   generateQualityReport,
   measureBuildAssets,
@@ -40,6 +41,31 @@ async function createGitProjectDirectory() {
   execFileSync('git', ['add', 'fixture.txt'], { cwd: directory });
   execFileSync('git', ['commit', '--quiet', '-m', 'quality report fixture'], { cwd: directory });
   return directory;
+}
+
+async function commitBuildAsset(projectDirectory) {
+  const distDirectory = join(projectDirectory, 'dist');
+  await mkdir(distDirectory, { recursive: true });
+  await writeFile(join(distDirectory, 'index.html'), '<main>quality fixture</main>');
+  execFileSync('git', ['add', 'dist/index.html'], { cwd: projectDirectory });
+  execFileSync('git', ['commit', '--quiet', '-m', 'add build asset fixture'], {
+    cwd: projectDirectory,
+  });
+}
+
+async function generateSuccessfulReport(projectDirectory, outputDirectory, options = {}) {
+  return generateQualityReport({
+    projectDirectory,
+    outputDirectory,
+    runner: successfulRunnerFor(outputDirectory),
+    platform: 'win32',
+    env: {
+      CASEFORGE_INSTALLER_PATH: join(outputDirectory, 'absent-installer.exe'),
+      ...options.env,
+    },
+    generatedAt: '2026-10-31T17:31:00.000Z',
+    baseline: options.baseline ?? { checks: { lint: 'failed' } },
+  });
 }
 
 afterEach(async () => {
@@ -235,15 +261,21 @@ function validQualityReportInput(overrides = {}) {
 
   return {
     generatedAt: '2026-10-31T17:31:00.000Z',
-    source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+    source: {
+      testedCheckoutSha: '01b887a',
+      sourceBranch: 'phase-7-ccie',
+      dirty: false,
+      dirtyPathCount: 0,
+    },
     commands,
     tests,
     accessibility,
     webAssets,
     installer: { status: 'unavailable', reason: 'not supplied' },
     desktopBuildStatus: 'success',
+    installerSmokeStatus: 'success',
     startupSmokeStatus: 'passed',
-    offlineStatus: 'passed',
+    rendererOfflineStatus: 'not performed in this workflow',
     baseline,
     ...overrides,
   };
@@ -280,6 +312,7 @@ describe('createQualityCommands', () => {
     const outputDirectory = await createTemporaryDirectory();
 
     const linuxCommands = createQualityCommands(outputDirectory, 'linux');
+    const installCommand = linuxCommands.find((entry) => entry.name === 'install');
     const unitCommand = linuxCommands.find((entry) => entry.name === 'unit');
     const e2eCommand = linuxCommands.find((entry) => entry.name === 'e2e');
     const browserInstall = linuxCommands.find((entry) => entry.name === 'browser-install');
@@ -296,6 +329,10 @@ describe('createQualityCommands', () => {
         `--outputFile=${join(outputDirectory, 'vitest-report.json')}`,
       ],
     });
+    expect(installCommand).toMatchObject({
+      label: 'npm ci --include=dev',
+      args: ['ci', '--include=dev'],
+    });
     expect(e2eCommand.env).toEqual({
       PLAYWRIGHT_JSON_OUTPUT_NAME: join(outputDirectory, 'playwright-report.json'),
       CASEFORGE_QUALITY_OUTPUT_DIRECTORY: outputDirectory,
@@ -306,6 +343,10 @@ describe('createQualityCommands', () => {
         (entry) => entry.name === 'browser-install',
       ).args,
     ).toEqual(['playwright', 'install', 'chromium']);
+    expect(
+      linuxCommands.every((entry) => Number.isSafeInteger(entry.timeoutMs) && entry.timeoutMs > 0),
+    ).toBe(true);
+    expect(unitCommand.timeoutMs).toBeGreaterThan(0);
   });
 });
 
@@ -437,6 +478,65 @@ describe('runCommands', () => {
       error: 'Error: spawn npx ENOENT',
     });
   });
+
+  it('terminates a timed-out child tree, records diagnostics, and continues later checks', async () => {
+    const childScript = [
+      "const { spawn } = require('node:child_process');",
+      "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
+      "console.log('grandchild=' + child.pid);",
+      "console.error('child is waiting');",
+      'setInterval(() => {}, 1000);',
+    ].join('');
+    const timeoutCommand = {
+      name: 'hung-check',
+      label: 'node timeout fixture',
+      executable: process.execPath,
+      args: ['-e', childScript],
+      env: {},
+      timeoutMs: 250,
+    };
+    const calls = [];
+    const runner = createCommandRunner(process.cwd(), process.platform);
+    const results = await runCommands(
+      [
+        timeoutCommand,
+        {
+          name: 'later-check',
+          label: 'later safe check',
+          executable: process.execPath,
+          args: [],
+          env: {},
+        },
+      ],
+      async (entry) => {
+        calls.push(entry.name);
+        if (entry.name === 'hung-check') {
+          return runner(entry);
+        }
+        return { exitCode: 0, stdout: 'continued', stderr: '' };
+      },
+    );
+
+    const grandchildPid = Number(results[0].stdout.match(/grandchild=(\d+)/)?.[1]);
+    expect(calls).toEqual(['hung-check', 'later-check']);
+    expect(results[0]).toMatchObject({
+      name: 'hung-check',
+      status: 'failed',
+      timedOut: true,
+      timeoutMs: 250,
+      errorCode: 'ETIMEDOUT',
+      error: 'Command timed out after 250 ms.',
+      stdout: `grandchild=${grandchildPid}\n`,
+      stderr: 'child is waiting\n',
+    });
+    expect(Number.isInteger(grandchildPid)).toBe(true);
+    expect(() => process.kill(grandchildPid, 0)).toThrow();
+    expect(results[1]).toMatchObject({
+      name: 'later-check',
+      status: 'passed',
+      stdout: 'continued',
+    });
+  }, 10_000);
 });
 
 describe('parseVitestReport', () => {
@@ -444,7 +544,7 @@ describe('parseVitestReport', () => {
     const report = parseVitestReport(nativeVitestReport());
 
     expect(report).toEqual({
-      status: 'incomplete',
+      status: 'failed',
       total: 4,
       passed: 2,
       failed: 1,
@@ -515,7 +615,7 @@ describe('parsePlaywrightReport', () => {
     const report = parsePlaywrightReport(nativePlaywrightReport());
 
     expect(report).toEqual({
-      status: 'incomplete',
+      status: 'failed',
       total: 4,
       passed: 2,
       failed: 1,
@@ -526,21 +626,134 @@ describe('parsePlaywrightReport', () => {
           name: 'app-shell.spec.ts › CaseForge entry › opens the first case',
           status: 'passed',
           flaky: false,
+          attempts: [{ retry: 0, status: 'passed' }],
         },
         {
           name: 'app-shell.spec.ts › CaseForge entry › shows the case briefing',
           status: 'failed',
           flaky: false,
+          attempts: [{ retry: 0, status: 'failed' }],
         },
         {
           name: 'app-shell.spec.ts › CaseForge entry › keeps the feedback review optional',
           status: 'skipped',
           flaky: false,
+          attempts: [{ retry: 0, status: 'skipped' }],
         },
         {
           name: 'app-shell.spec.ts › CaseForge entry › returns to the overview after a retry',
           status: 'passed',
           flaky: true,
+          attempts: [
+            { retry: 0, status: 'failed' },
+            { retry: 1, status: 'passed' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('counts a failed-then-passed browser test as flaky and incomplete', () => {
+    const report = parsePlaywrightReport({
+      suites: [
+        {
+          title: 'CaseForge entry',
+          specs: [
+            {
+              title: 'returns to the overview after a retry',
+              tests: [
+                {
+                  expectedStatus: 'passed',
+                  results: [{ status: 'failed' }, { status: 'passed' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(report).toEqual({
+      status: 'incomplete',
+      total: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0,
+      flaky: 1,
+      tests: [
+        {
+          name: 'CaseForge entry › returns to the overview after a retry',
+          status: 'passed',
+          flaky: true,
+          attempts: [
+            { retry: 0, status: 'failed' },
+            { retry: 1, status: 'passed' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('preserves multiple flaky tests and each retry outcome', () => {
+    const report = parsePlaywrightReport({
+      suites: [
+        {
+          title: 'suite',
+          specs: [
+            {
+              title: 'recovers after two retries',
+              tests: [
+                {
+                  expectedStatus: 'passed',
+                  results: [
+                    { retry: 0, status: 'failed' },
+                    { retry: 1, status: 'timedOut' },
+                    { retry: 2, status: 'passed' },
+                  ],
+                },
+              ],
+            },
+            {
+              title: 'recovers after one retry',
+              tests: [
+                {
+                  expectedStatus: 'passed',
+                  results: [
+                    { retry: 0, status: 'failed' },
+                    { retry: 1, status: 'passed' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(report).toMatchObject({
+      status: 'incomplete',
+      total: 2,
+      passed: 2,
+      failed: 0,
+      skipped: 0,
+      flaky: 2,
+      tests: [
+        {
+          name: 'suite › recovers after two retries',
+          flaky: true,
+          attempts: [
+            { retry: 0, status: 'failed' },
+            { retry: 1, status: 'timedOut' },
+            { retry: 2, status: 'passed' },
+          ],
+        },
+        {
+          name: 'suite › recovers after one retry',
+          flaky: true,
+          attempts: [
+            { retry: 0, status: 'failed' },
+            { retry: 1, status: 'passed' },
+          ],
         },
       ],
     });
@@ -573,7 +786,7 @@ describe('parsePlaywrightReport', () => {
     });
 
     expect(report).toMatchObject({
-      status: 'incomplete',
+      status: 'failed',
       total: 1,
       passed: 0,
       failed: 1,
@@ -607,6 +820,7 @@ describe('parsePlaywrightReport', () => {
       flaky: 0,
       tests: [
         {
+          attempts: [{ retry: 0, status: 'passed' }],
           name: 'root suite › runs root-level setup check',
           status: 'passed',
           flaky: false,
@@ -631,7 +845,7 @@ describe('parsePlaywrightReport', () => {
     });
 
     expect(report).toMatchObject({
-      status: 'incomplete',
+      status: 'failed',
       total: 1,
       passed: 0,
       failed: 1,
@@ -910,10 +1124,85 @@ describe('compareBaseline', () => {
 });
 
 describe('buildQualityReport', () => {
+  it('orders recommendations by priority while preserving their evidence and stable order within each tier', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        commands: [
+          { name: 'audit', command: 'npm audit', status: 'failed', exitCode: 1 },
+          { name: 'lint', command: 'npm run lint', status: 'failed', exitCode: 1 },
+        ],
+        tests: {
+          unit: {
+            status: 'incomplete',
+            total: 1,
+            passed: 1,
+            failed: 0,
+            skipped: 0,
+            flaky: 1,
+            suites: [],
+            tests: [],
+          },
+          e2e: {
+            status: 'available',
+            total: 1,
+            passed: 1,
+            failed: 0,
+            skipped: 0,
+            flaky: 0,
+            tests: [],
+          },
+        },
+        source: {
+          ...validQualityReportInput().source,
+          dirty: true,
+          dirtyPathCount: 2,
+          identityStatus: 'mismatch',
+        },
+        desktopUiSmokeStatus: 'failure',
+        installerSmokeStatus: 'failure',
+        accessibility: {
+          status: 'available',
+          scans: [],
+          totals: { critical: 0, serious: 1, moderate: 1, minor: 0 },
+        },
+      }),
+    );
+
+    const priorityRank = { critical: 0, high: 1, medium: 2, low: 3 };
+    const priorities = report.recommendations.map((entry) => entry.priority);
+    expect(priorities).toEqual(
+      [...priorities].sort((left, right) => priorityRank[left] - priorityRank[right]),
+    );
+    expect(
+      report.recommendations
+        .filter((entry) => entry.priority === 'high')
+        .map((entry) => entry.recommendation),
+    ).toEqual([
+      'Resolve or explicitly triage the failing dependency audit before merge.',
+      'Fix the failing application check and rerun the complete evaluation.',
+      'Investigate the installed WebView2 UI smoke failure before accepting the desktop artifact.',
+      'Investigate the fresh Windows installer installation and startup smoke before accepting the desktop artifact.',
+      'Review and correct serious or critical axe findings before accepting the change.',
+    ]);
+    expect(report.recommendations[0].evidence).toContain('npm audit');
+    expect(report.recommendations[4].evidence).toBe('0 critical and 1 serious findings.');
+    expect(
+      report.recommendations.find((entry) =>
+        entry.recommendation.includes('moderate and minor axe findings'),
+      ).evidence,
+    ).toBe('1 moderate and 0 minor findings.');
+    expect(report.recommendations.some((entry) => entry.priority === 'critical')).toBe(false);
+  });
+
   it('keeps unsupplied human reviews explicitly unverified and does not assign a numeric score', () => {
     const report = buildQualityReport({
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       commands: [],
       tests: {
         unit: {
@@ -944,7 +1233,7 @@ describe('buildQualityReport', () => {
       installer: { status: 'unavailable', reason: 'not supplied' },
       desktopBuildStatus: 'not performed',
       startupSmokeStatus: 'not performed',
-      offlineStatus: 'not verified',
+      rendererOfflineStatus: 'not performed in this workflow',
       baseline: undefined,
     });
 
@@ -952,6 +1241,14 @@ describe('buildQualityReport', () => {
       { check: 'Qualified SOC practitioner review of CF-001', status: 'not verified' },
       { check: 'Manual screen-reader review', status: 'not verified' },
       { check: 'Owner visual review of installed Windows application', status: 'not verified' },
+      {
+        check: 'Installed WebView2 UI smoke via Tauri W3C WebDriver',
+        status: 'not performed in this workflow',
+      },
+      {
+        check: 'Installed WebView2 renderer offline emulation',
+        status: 'not performed in this workflow',
+      },
       {
         check: 'Complete installed-app offline learner flow and report export',
         status: 'not verified',
@@ -1003,6 +1300,145 @@ describe('buildQualityReport', () => {
     ]);
   });
 
+  it('reports flaky browser retries as incomplete with a warning instead of a hard failure', () => {
+    const input = validQualityReportInput();
+    input.tests.e2e = {
+      status: 'incomplete',
+      total: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0,
+      flaky: 1,
+      tests: [
+        {
+          name: 'CaseForge entry › returns to the overview after a retry',
+          status: 'passed',
+          flaky: true,
+          attempts: [
+            { retry: 0, status: 'failed', error: 'temporary assertion mismatch' },
+            { retry: 1, status: 'passed' },
+          ],
+        },
+      ],
+    };
+
+    const report = buildQualityReport(input);
+
+    expect(report.tests.e2e).toMatchObject({
+      status: 'incomplete',
+      total: 1,
+      passed: 1,
+      failed: 0,
+      skipped: 0,
+      flaky: 1,
+    });
+    expect(report.status).toBe('incomplete');
+    const flakyRecommendation = report.recommendations.find((entry) =>
+      /flaky/i.test(entry.recommendation),
+    );
+    expect(flakyRecommendation).toMatchObject({ priority: 'medium' });
+    expect(flakyRecommendation.evidence).toMatch(/1 flaky/i);
+    expect(report.recommendations.filter((entry) => entry.priority === 'high')).toEqual([]);
+    expect(renderMarkdown(report)).toContain(
+      'CaseForge entry › returns to the overview after a retry (passed; flaky retries: retry 0: failed, retry 1: passed)',
+    );
+  });
+
+  it.each(['unit', 'e2e'])(
+    'marks a passed %s summary with inconsistent test counts incomplete at report level',
+    (testArea) => {
+      const input = validQualityReportInput();
+      input.tests[testArea] = {
+        status: 'passed',
+        total: 2,
+        passed: 1,
+        failed: 0,
+        skipped: 0,
+        flaky: 0,
+      };
+
+      const report = buildQualityReport(input);
+
+      expect(report.status).toBe('incomplete');
+      expect(report.scorecard.find((entry) => entry.area === 'Functional correctness').status).toBe(
+        'incomplete',
+      );
+    },
+  );
+
+  it.each([
+    [
+      'unit-unavailable',
+      'unit',
+      { status: 'unavailable', reason: 'report missing' },
+      'incomplete',
+      'unavailable',
+    ],
+    [
+      'unit-incomplete',
+      'unit',
+      { status: 'incomplete', total: 1, passed: 1, failed: 0, skipped: 0 },
+      'incomplete',
+      'incomplete',
+    ],
+    [
+      'unit-failed',
+      'unit',
+      { status: 'available', total: 1, passed: 0, failed: 1, skipped: 0 },
+      'failed',
+      'needs attention',
+    ],
+    [
+      'unit-skipped',
+      'unit',
+      { status: 'available', total: 1, passed: 0, failed: 0, skipped: 1 },
+      'incomplete',
+      'incomplete',
+    ],
+    [
+      'e2e-unavailable',
+      'e2e',
+      { status: 'unavailable', reason: 'report missing' },
+      'incomplete',
+      'unavailable',
+    ],
+    [
+      'e2e-incomplete',
+      'e2e',
+      { status: 'incomplete', total: 1, passed: 1, failed: 0, skipped: 0, flaky: 0 },
+      'incomplete',
+      'incomplete',
+    ],
+    [
+      'e2e-failed',
+      'e2e',
+      { status: 'available', total: 1, passed: 0, failed: 1, skipped: 0, flaky: 0 },
+      'failed',
+      'needs attention',
+    ],
+    [
+      'e2e-skipped',
+      'e2e',
+      { status: 'available', total: 1, passed: 0, failed: 0, skipped: 1, flaky: 0 },
+      'incomplete',
+      'incomplete',
+    ],
+  ])(
+    'does not mark Functional correctness positive for %s evidence',
+    (_caseId, testArea, summary, expectedReportStatus, expectedFunctionalStatus) => {
+      const input = validQualityReportInput();
+      input.tests[testArea] = summary;
+
+      const report = buildQualityReport(input);
+      const functionalCorrectness = report.scorecard.find(
+        (entry) => entry.area === 'Functional correctness',
+      );
+
+      expect(functionalCorrectness.status).toBe(expectedFunctionalStatus);
+      expect(report.status).toBe(expectedReportStatus);
+    },
+  );
+
   it.each([
     [
       'moderate',
@@ -1052,6 +1488,73 @@ describe('buildQualityReport', () => {
     expect(report.desktop.startupSmokeStatus).toBe('skipped');
   });
 
+  it('fails when the installed WebView2 UI smoke fails', () => {
+    const report = buildQualityReport(validQualityReportInput({ desktopUiSmokeStatus: 'failure' }));
+
+    expect(report.status).toBe('failed');
+    expect(report.desktop.uiSmokeStatus).toBe('failure');
+  });
+
+  it('marks an available Windows installer report incomplete until installed UI evidence passes', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          path: 'artifacts/CaseForge-Setup-x64.exe',
+          bytes: 1024,
+          sha256: 'synthetic-test-hash',
+          signatureStatus: 'NotSigned',
+          sourceCommit: '01b887a',
+          workflowUrl: null,
+          buildStatus: 'success',
+          installerSmokeStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        installerSmokeStatus: 'success',
+        desktopUiSmokeStatus: 'not performed in this workflow',
+      }),
+    );
+
+    expect(report.desktop.uiSmokeStatus).toBe('not performed in this workflow');
+    expect(report.status).toBe('incomplete');
+  });
+
+  it('fails when the fresh installer installation/startup step fails', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        installerSmokeStatus: 'failure',
+        desktopUiSmokeStatus: 'not run',
+        startupSmokeStatus: 'not run',
+      }),
+    );
+
+    expect(report.status).toBe('failed');
+    expect(report.desktop.installerSmokeStatus).toBe('failure');
+    expect(
+      report.recommendations.some((entry) => /fresh Windows installer/i.test(entry.recommendation)),
+    ).toBe(true);
+  });
+
+  it('does not treat renderer offline emulation as owner-verified OS-level offline evidence', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        rendererOfflineStatus: 'renderer-network-emulation-passed',
+      }),
+    );
+
+    expect(report.desktop.rendererOfflineStatus).toBe('renderer-network-emulation-passed');
+    expect(report.desktop.offlineStatus).toBe('not verified');
+    expect(report.scorecard.find((entry) => entry.area === 'Offline reliability').status).toBe(
+      'not verified',
+    );
+    expect(
+      report.manualChecks.find(
+        (check) => check.check === 'Complete installed-app offline learner flow and report export',
+      ).status,
+    ).toBe('not verified');
+  });
+
   it('marks unavailable accessibility evidence incomplete rather than treating zero findings as verified', () => {
     const report = buildQualityReport(
       validQualityReportInput({
@@ -1078,7 +1581,12 @@ describe('buildQualityReport', () => {
   it('fails the overall report when an important command failed or serious accessibility findings exist', () => {
     const report = buildQualityReport({
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       commands: [
         {
           name: 'unit',
@@ -1119,7 +1627,7 @@ describe('buildQualityReport', () => {
       installer: { status: 'unavailable', reason: 'not supplied' },
       desktopBuildStatus: 'success',
       startupSmokeStatus: 'passed',
-      offlineStatus: 'not verified',
+      rendererOfflineStatus: 'not performed in this workflow',
       baseline: null,
     });
 
@@ -1133,7 +1641,12 @@ describe('renderMarkdown', () => {
   it('renders source identity, actual diagnostics, measurements, and unverified manual checks', () => {
     const report = buildQualityReport({
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       githubActionsRunUrl: 'https://github.com/sid-cloud/CaseForge/actions/runs/42',
       commands: [
         {
@@ -1184,7 +1697,7 @@ describe('renderMarkdown', () => {
       installer: { status: 'unavailable', reason: 'not supplied' },
       desktopBuildStatus: 'not performed',
       startupSmokeStatus: 'not performed',
-      offlineStatus: 'not verified',
+      rendererOfflineStatus: 'not performed in this workflow',
       baseline: null,
     });
 
@@ -1207,8 +1720,14 @@ describe('generateQualityReport', () => {
     const outputDirectory = join(projectDirectory, 'quality-output');
     const distDirectory = join(projectDirectory, 'dist');
     const source = {
-      commit: '01b887a96f948bec58e3f8e431d6632735b83e15',
-      branch: 'phase-7-ccie',
+      testedCheckoutSha: '01b887a96f948bec58e3f8e431d6632735b83e15',
+      sourceBranch: 'phase-7-ccie',
+      baseBranch: null,
+      pullRequestHeadSha: null,
+      pushedCommitSha: null,
+      actionSha: null,
+      eventName: null,
+      identityStatus: 'not applicable',
       dirty: false,
       dirtyPathCount: 0,
     };
@@ -1264,8 +1783,10 @@ describe('generateQualityReport', () => {
     ).toBe('not verified');
     expect(savedReport.status).toBe('passed');
     expect(report).toEqual(savedReport);
-    expect(markdown).toContain(source.commit);
-    expect(markdown).toContain(source.branch);
+    expect(markdown).toContain(source.testedCheckoutSha);
+    expect(markdown).toContain(source.sourceBranch);
+    expect(markdown).toContain('**Base branch:** `not applicable`');
+    expect(markdown).toContain('**Source branch:** `phase-7-ccie`');
     expect(markdown).toContain('2026-10-31T17:31:00.000Z');
     expect(markdown).toContain('installer file does not exist');
   }, 15_000);
@@ -1296,7 +1817,12 @@ describe('generateQualityReport', () => {
       platform: 'win32',
       env: { CASEFORGE_INSTALLER_PATH: join(outputDirectory, 'absent-installer.exe') },
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       baseline: null,
     });
     const savedReport = JSON.parse(await readFile(result.jsonPath, 'utf8'));
@@ -1344,16 +1870,21 @@ describe('generateQualityReport', () => {
       platform: 'win32',
       env: { CASEFORGE_INSTALLER_PATH: join(outputDirectory, 'absent-installer.exe') },
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       baseline: null,
     });
 
     expect(report.tests.unit.status).toBe('unavailable');
     expect(report.tests.unit.reason).toBe('Native test reporter output was not created.');
-    expect(report.status).toBe('failed');
+    expect(report.status).toBe('incomplete');
   }, 15_000);
 
-  it('marks malformed native reporter JSON unavailable and fails the final report', async () => {
+  it('marks malformed native reporter JSON unavailable and the final report incomplete', async () => {
     const projectDirectory = await createGitProjectDirectory();
     const outputDirectory = join(projectDirectory, 'quality-output');
     const runner = async (descriptor) => {
@@ -1378,12 +1909,194 @@ describe('generateQualityReport', () => {
       platform: 'win32',
       env: { CASEFORGE_INSTALLER_PATH: join(outputDirectory, 'absent-installer.exe') },
       generatedAt: '2026-10-31T17:31:00.000Z',
-      source: { commit: '01b887a', branch: 'phase-7-ccie', dirty: false, dirtyPathCount: 0 },
+      source: {
+        testedCheckoutSha: '01b887a',
+        sourceBranch: 'phase-7-ccie',
+        dirty: false,
+        dirtyPathCount: 0,
+      },
       baseline: null,
     });
 
     expect(report.tests.unit.status).toBe('unavailable');
     expect(report.tests.unit.reason).toMatch(/not valid JSON/);
-    expect(report.status).toBe('failed');
+    expect(report.status).toBe('incomplete');
+  }, 15_000);
+
+  it('records dirty source metadata and prevents a clean reproducible evaluation', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    await writeFile(join(projectDirectory, 'fixture.txt'), 'modified after the tested commit');
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory);
+
+    expect(report.source.dirty).toBe(true);
+    expect(report.source.dirtyPathCount).toBe(1);
+    expect(report.status).toBe('incomplete');
+  }, 15_000);
+
+  it('reports the tested checkout SHA separately from the pull request source head SHA', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const eventDirectory = await createTemporaryDirectory();
+    const eventPath = join(eventDirectory, 'pull-request-event.json');
+    const pullRequestHeadSha = 'a'.repeat(40);
+    await writeFile(
+      eventPath,
+      JSON.stringify({ pull_request: { head: { sha: pullRequestHeadSha } } }),
+      'utf8',
+    );
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report, markdownPath } = await generateSuccessfulReport(
+      projectDirectory,
+      outputDirectory,
+      {
+        env: {
+          GITHUB_EVENT_NAME: 'pull_request',
+          GITHUB_EVENT_PATH: eventPath,
+          GITHUB_SHA: checkoutSha,
+          CASEFORGE_PR_HEAD_SHA: pullRequestHeadSha,
+          GITHUB_BASE_REF: 'main',
+          GITHUB_HEAD_REF: 'feature/quality-report',
+        },
+      },
+    );
+
+    expect(report.source.testedCheckoutSha).toBe(checkoutSha);
+    expect(report.source.pullRequestHeadSha).toBe(pullRequestHeadSha);
+    expect(report.source.actionSha).toBe(checkoutSha);
+    expect(report.source.baseBranch).toBe('main');
+    expect(report.source.sourceBranch).toBe('feature/quality-report');
+    expect(report.source.eventName).toBe('pull_request');
+    expect(report.source.identityStatus).toBe('verified');
+    expect(report.source.dirty).toBe(false);
+    const markdown = await readFile(markdownPath, 'utf8');
+    expect(markdown).toContain(`**Tested checkout SHA:** \`${checkoutSha}\``);
+    expect(markdown).toContain(`**GitHub action SHA:** \`${checkoutSha}\``);
+    expect(markdown).toContain(`**PR head SHA:** \`${pullRequestHeadSha}\``);
+    expect(markdown).toContain('**Base branch:** `main`');
+    expect(markdown).toContain('**Source branch:** `feature/quality-report`');
+    expect(markdown).toContain('**GitHub Actions event:** `pull_request`');
+    expect(markdown).toContain('**CI source identity:** verified');
+  }, 15_000);
+
+  it('marks a mismatched GitHub action SHA as incomplete', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
+      env: {
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_SHA: 'b'.repeat(40),
+        CASEFORGE_PR_HEAD_SHA: 'a'.repeat(40),
+        GITHUB_BASE_REF: 'main',
+        GITHUB_HEAD_REF: 'feature/quality-report',
+      },
+    });
+
+    expect(report.source.testedCheckoutSha).toBe(checkoutSha);
+    expect(report.source.identityStatus).toBe('mismatch');
+    expect(report.status).toBe('incomplete');
+    expect(report.recommendations.some((entry) => /source SHA/i.test(entry.recommendation))).toBe(
+      true,
+    );
+  }, 15_000);
+
+  it('marks a missing pull request source SHA as unavailable and incomplete', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
+      env: {
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_SHA: checkoutSha,
+      },
+    });
+
+    expect(report.source.identityStatus).toBe('unavailable');
+    expect(report.status).toBe('incomplete');
+  }, 15_000);
+
+  it('reports the pushed commit SHA for push-triggered evaluation', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const pushedSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    execFileSync('git', ['checkout', '--quiet', '--detach', pushedSha], {
+      cwd: projectDirectory,
+    });
+    const eventDirectory = await createTemporaryDirectory();
+    const eventPath = join(eventDirectory, 'push-event.json');
+    await writeFile(
+      eventPath,
+      JSON.stringify({ after: pushedSha, ref: 'refs/heads/main' }),
+      'utf8',
+    );
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
+      env: {
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_EVENT_PATH: eventPath,
+        GITHUB_SHA: pushedSha,
+        GITHUB_REF_NAME: 'main',
+      },
+    });
+
+    expect(report.source.testedCheckoutSha).toBe(pushedSha);
+    expect(report.source.pushedCommitSha).toBe(pushedSha);
+    expect(report.source.sourceBranch).toBe('main');
+    expect(report.source.baseBranch).toBeNull();
+    expect(report.source.eventName).toBe('push');
+    expect(report.source.identityStatus).toBe('verified');
+    expect(report.source.dirty).toBe(false);
+  }, 15_000);
+
+  it('records local branch and explicit null CI metadata when GitHub environment values are absent', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const localBranch = execFileSync('git', ['branch', '--show-current'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
+      env: {},
+    });
+
+    expect(report.source).toMatchObject({
+      testedCheckoutSha: checkoutSha,
+      pullRequestHeadSha: null,
+      pushedCommitSha: null,
+      actionSha: null,
+      baseBranch: null,
+      sourceBranch: localBranch,
+      eventName: null,
+      identityStatus: 'not applicable',
+      dirty: false,
+    });
   }, 15_000);
 });
