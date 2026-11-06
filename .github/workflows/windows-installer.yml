@@ -81,6 +81,11 @@ jobs:
 
           $applicationPath = $applicationExecutables[0].FullName
           "application-path=$applicationPath" | Add-Content -Path $env:GITHUB_OUTPUT
+          $applicationTreeSha256 = node --input-type=module -e "import('./scripts/desktop-ui-evidence.mjs').then((module) => console.log(module.getApplicationSourceTreeSha256(process.cwd())))"
+          if ($LASTEXITCODE -ne 0 -or $applicationTreeSha256 -notmatch '^[a-f0-9]{64}$') {
+            throw "Could not calculate the application source-tree hash."
+          }
+          "application-tree-sha256=$applicationTreeSha256" | Add-Content -Path $env:GITHUB_OUTPUT
           $applicationProcess = $null
           $startupSmokeStatus = "not run"
           try {
@@ -104,6 +109,7 @@ jobs:
               "## Windows installer artifact"
               ""
               "- Tested checkout commit: ``$env:SOURCE_COMMIT``"
+              "- Application source-tree SHA-256: ``$applicationTreeSha256``"
               "- PR source head SHA: ``$prHeadSha``"
               "- Workflow run: $runUrl"
               "- Installer: ``CaseForge-Setup-x64.exe``"
@@ -165,12 +171,59 @@ jobs:
             "startup-smoke-status=$startupSmokeStatus" | Add-Content -Path $env:GITHUB_OUTPUT
           }
 
+      - name: Install pinned Tauri WebDriver
+        if: steps.installer-smoke.outcome == 'success'
+        timeout-minutes: 10
+        run: cargo install --locked --version 2.1.0 tauri-driver
+
+      - name: Install matching Microsoft Edge WebDriver
+        if: steps.installer-smoke.outcome == 'success'
+        shell: pwsh
+        run: |
+          $edgeCandidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
+            (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe")
+          )
+          $edgePath = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $edgePath) {
+            throw "Microsoft Edge was not found on the Windows runner."
+          }
+
+          $edgeVersion = (Get-Item -LiteralPath $edgePath).VersionInfo.ProductVersion
+          if ($edgeVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Could not determine a full Microsoft Edge version: $edgeVersion"
+          }
+          $driverVersion = ($edgeVersion.Split('.')[0..2] -join '.')
+          $driverDirectory = Join-Path $env:RUNNER_TEMP "msedgedriver"
+          $archivePath = Join-Path $env:RUNNER_TEMP "edgedriver.zip"
+          New-Item -ItemType Directory -Path $driverDirectory -Force | Out-Null
+          $driverUrl = "https://msedgedriver.microsoft.com/$edgeVersion/edgedriver_win64.zip"
+          Invoke-WebRequest -Uri $driverUrl -OutFile $archivePath
+          Expand-Archive -LiteralPath $archivePath -DestinationPath $driverDirectory -Force
+
+          $driverPath = Join-Path $driverDirectory "msedgedriver.exe"
+          if (-not (Test-Path -LiteralPath $driverPath)) {
+            throw "The official EdgeDriver archive did not contain msedgedriver.exe."
+          }
+          $installedDriverVersion = (& $driverPath --version) -replace '^Microsoft Edge WebDriver ', ''
+          if (($installedDriverVersion.Split('.')[0..2] -join '.') -ne $driverVersion) {
+            throw "EdgeDriver $installedDriverVersion does not match Edge $edgeVersion."
+          }
+          "$driverDirectory" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          @(
+            "Installed Edge: $edgeVersion"
+            "Installed matching EdgeDriver: $installedDriverVersion"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
       - name: Run quality evaluation with this Windows installer
         if: always()
         shell: pwsh
         env:
           CASEFORGE_INSTALLER_PATH: artifacts\CaseForge-Setup-x64.exe
           CASEFORGE_INSTALLER_SOURCE_COMMIT: ${{ github.sha }}
+          CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256: ${{ steps.installer-smoke.outputs.application-tree-sha256 }}
+          CASEFORGE_APP_BINARY: ${{ steps.installer-smoke.outputs.application-path }}
+          CASEFORGE_DESKTOP_UI_SMOKE_ENABLED: 'true'
           CASEFORGE_INSTALLER_WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CASEFORGE_INSTALLER_SIGNATURE_STATUS: ${{ steps.installer-smoke.outputs.signature-status }}
           CASEFORGE_DESKTOP_BUILD_STATUS: ${{ steps.desktop-build.outcome }}

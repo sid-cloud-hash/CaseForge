@@ -21,6 +21,12 @@ import {
   renderMarkdown,
   runCommands,
 } from './quality-report.mjs';
+import {
+  desktopUiChecks,
+  getApplicationSourceTreeSha256,
+  verifyDesktopUiEvidence,
+  writeDesktopUiEvidence,
+} from './desktop-ui-evidence.mjs';
 
 const temporaryDirectories = [];
 
@@ -281,6 +287,72 @@ function validQualityReportInput(overrides = {}) {
   };
 }
 
+async function createDesktopUiEvidenceFixture(options = {}) {
+  const directory = await createTemporaryDirectory();
+  const installerPath = join(directory, 'CaseForge-Setup-x64.exe');
+  const installedExecutablePath = join(directory, 'caseforge.exe');
+  const evidencePath = join(directory, 'desktop-ui-evidence.json');
+  const installerBytes = Buffer.from('synthetic installer fixture');
+  const executableBytes = Buffer.from('synthetic installed executable fixture');
+  await writeFile(installerPath, installerBytes);
+  await writeFile(installedExecutablePath, executableBytes);
+  const installerSha256 = createHash('sha256').update(installerBytes).digest('hex');
+  const installedExecutableSha256 = createHash('sha256').update(executableBytes).digest('hex');
+  const applicationTreeSha256 = 'a'.repeat(64);
+  const evidence = {
+    schemaVersion: 1,
+    result: 'passed',
+    completedAt: '2026-11-06T20:00:00.000Z',
+    source: {
+      testedCheckoutSha: '1'.repeat(40),
+      testedApplicationTreeSha256: applicationTreeSha256,
+      installerSourceCommit: '2'.repeat(40),
+      installerApplicationTreeSha256: applicationTreeSha256,
+    },
+    artifact: { installerSha256, installedExecutableSha256 },
+    execution: {
+      mode: options.mode ?? 'owner',
+      eventName: options.mode === 'hosted' ? 'pull_request' : null,
+      runId: options.mode === 'hosted' ? '123456789' : null,
+      workflowName: options.mode === 'hosted' ? 'Windows installer' : null,
+      workflowUrl:
+        options.mode === 'hosted'
+          ? 'https://github.com/sid-cloud-hash/CaseForge/actions/runs/123456789'
+          : null,
+    },
+    checks: [...desktopUiChecks],
+    network: { method: 'webview-resource-timing', externalHttpOriginCount: 0 },
+  };
+  await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
+
+  return {
+    directory,
+    evidencePath,
+    evidence,
+    installerPath,
+    installedExecutablePath,
+    installerSha256,
+    applicationTreeSha256,
+    expected: {
+      installerPath,
+      installerSha256,
+      installedExecutablePath,
+      installerSourceCommit: '2'.repeat(40),
+      installerApplicationTreeSha256: applicationTreeSha256,
+      testedCheckoutSha: '1'.repeat(40),
+      testedApplicationTreeSha256: applicationTreeSha256,
+      hosted: options.mode === 'hosted',
+      eventName: options.mode === 'hosted' ? 'pull_request' : null,
+      runId: options.mode === 'hosted' ? '123456789' : null,
+      workflowName: options.mode === 'hosted' ? 'Windows installer' : null,
+      workflowUrl:
+        options.mode === 'hosted'
+          ? 'https://github.com/sid-cloud-hash/CaseForge/actions/runs/123456789'
+          : null,
+    },
+  };
+}
+
 async function writeNativeReports(outputDirectory, options = {}) {
   const vitest = options.vitest ?? passingNativeVitestReport();
   const playwright = options.playwright ?? passingNativePlaywrightReport();
@@ -344,9 +416,285 @@ describe('createQualityCommands', () => {
       ).args,
     ).toEqual(['playwright', 'install', 'chromium']);
     expect(
+      createQualityCommands(outputDirectory, 'win32', {
+        CASEFORGE_DESKTOP_UI_SMOKE_STATUS: 'passed',
+      }).some((entry) => entry.name === 'desktop-ui'),
+    ).toBe(false);
+    expect(
+      createQualityCommands(outputDirectory, 'win32', {
+        CASEFORGE_DESKTOP_UI_SMOKE_ENABLED: 'true',
+      }).find((entry) => entry.name === 'desktop-ui'),
+    ).toMatchObject({
+      executable: 'node',
+      args: ['scripts/desktop-ui-smoke.mjs'],
+      env: {
+        CASEFORGE_DESKTOP_UI_EVIDENCE_PATH: join(outputDirectory, 'desktop-ui-evidence.json'),
+      },
+    });
+    expect(
       linuxCommands.every((entry) => Number.isSafeInteger(entry.timeoutMs) && entry.timeoutMs > 0),
     ).toBe(true);
     expect(unitCommand.timeoutMs).toBeGreaterThan(0);
+  });
+});
+
+describe('desktop UI evidence', () => {
+  it('emits a path-free receipt only for a clean, matching application source tree', async () => {
+    const directory = await createTemporaryDirectory();
+    const projectDirectory = join(directory, 'repo');
+    const sourceFile = join(projectDirectory, 'src', 'main.ts');
+    const evidencePath = join(directory, 'desktop-ui-evidence.json');
+    const installerPath = join(directory, 'installer.exe');
+    const installedExecutablePath = join(directory, 'caseforge.exe');
+    await mkdir(join(projectDirectory, 'src'), { recursive: true });
+    await writeFile(sourceFile, 'export const trainingApp = true;\n');
+    await writeFile(installerPath, 'synthetic installer bytes');
+    await writeFile(installedExecutablePath, 'synthetic installed executable bytes');
+    execFileSync('git', ['init', '--quiet'], { cwd: projectDirectory });
+    execFileSync('git', ['config', 'user.name', 'CaseForge Tests'], { cwd: projectDirectory });
+    execFileSync('git', ['config', 'user.email', 'caseforge-tests@example.invalid'], {
+      cwd: projectDirectory,
+    });
+    execFileSync('git', ['add', 'src/main.ts'], { cwd: projectDirectory });
+    execFileSync('git', ['commit', '--quiet', '-m', 'application source fixture'], {
+      cwd: projectDirectory,
+    });
+    const applicationTreeSha256 = getApplicationSourceTreeSha256(projectDirectory);
+    const installerSourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const receipt = await writeDesktopUiEvidence({
+      evidencePath,
+      installerPath,
+      installedExecutablePath,
+      installerSourceCommit,
+      installerApplicationTreeSha256: applicationTreeSha256,
+      root: projectDirectory,
+      env: {},
+    });
+    const serialized = await readFile(evidencePath, 'utf8');
+    const verifiedReceipt = await verifyDesktopUiEvidence(evidencePath, {
+      installerPath,
+      installerSha256: createHash('sha256').update('synthetic installer bytes').digest('hex'),
+      installedExecutablePath,
+      installerSourceCommit,
+      installerApplicationTreeSha256: applicationTreeSha256,
+      testedCheckoutSha: installerSourceCommit,
+      testedApplicationTreeSha256: applicationTreeSha256,
+      hosted: false,
+      eventName: null,
+      runId: null,
+      workflowName: null,
+      workflowUrl: null,
+    });
+
+    expect(receipt.result).toBe('passed');
+    expect(verifiedReceipt.status).toBe('verified');
+    expect(receipt.checks).toEqual(desktopUiChecks);
+    expect(receipt.execution).toEqual({
+      mode: 'owner',
+      eventName: null,
+      runId: null,
+      workflowName: null,
+      workflowUrl: null,
+    });
+    expect(receipt.artifact.installedExecutableSha256).toBe(
+      createHash('sha256').update('synthetic installed executable bytes').digest('hex'),
+    );
+    expect(serialized).not.toContain(directory);
+    expect(JSON.parse(serialized)).not.toHaveProperty('path');
+  });
+
+  it('does not emit evidence when the source tree is dirty', async () => {
+    const directory = await createTemporaryDirectory();
+    const projectDirectory = join(directory, 'repo');
+    const sourceFile = join(projectDirectory, 'src', 'main.ts');
+    const evidencePath = join(directory, 'desktop-ui-evidence.json');
+    const installerPath = join(directory, 'installer.exe');
+    const installedExecutablePath = join(directory, 'caseforge.exe');
+    await mkdir(join(projectDirectory, 'src'), { recursive: true });
+    await writeFile(sourceFile, 'export const trainingApp = true;\n');
+    await writeFile(installerPath, 'synthetic installer bytes');
+    await writeFile(installedExecutablePath, 'synthetic installed executable bytes');
+    execFileSync('git', ['init', '--quiet'], { cwd: projectDirectory });
+    execFileSync('git', ['config', 'user.name', 'CaseForge Tests'], { cwd: projectDirectory });
+    execFileSync('git', ['config', 'user.email', 'caseforge-tests@example.invalid'], {
+      cwd: projectDirectory,
+    });
+    execFileSync('git', ['add', 'src/main.ts'], { cwd: projectDirectory });
+    execFileSync('git', ['commit', '--quiet', '-m', 'application source fixture'], {
+      cwd: projectDirectory,
+    });
+    const applicationTreeSha256 = getApplicationSourceTreeSha256(projectDirectory);
+    await writeFile(sourceFile, 'export const trainingApp = false;\n');
+
+    await expect(
+      writeDesktopUiEvidence({
+        evidencePath,
+        installerPath,
+        installedExecutablePath,
+        installerSourceCommit: '2'.repeat(40),
+        installerApplicationTreeSha256: applicationTreeSha256,
+        root: projectDirectory,
+        env: {},
+      }),
+    ).rejects.toThrow('dirty working tree');
+    await expect(readFile(evidencePath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('validates owner evidence against the measured installer and installed executable', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(result).toMatchObject({
+      status: 'verified',
+      mode: 'owner',
+      artifact: {
+        installerSha256: fixture.installerSha256,
+      },
+      source: {
+        testedCheckoutSha: '1'.repeat(40),
+        testedApplicationTreeSha256: fixture.applicationTreeSha256,
+      },
+    });
+  });
+
+  it('rejects missing evidence files', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+
+    const result = await verifyDesktopUiEvidence(
+      join(fixture.directory, 'missing-evidence.json'),
+      fixture.expected,
+    );
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/did not produce/i);
+  });
+
+  it('rejects malformed or path-bearing evidence', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    await writeFile(fixture.evidencePath, '{invalid json');
+
+    const malformedResult = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(malformedResult.status).toBe('invalid');
+    expect(malformedResult.reason).toMatch(/could not be parsed/i);
+
+    fixture.evidence.localPath = 'C:\\Users\\learner\\report.md';
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+    const pathBearingResult = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(pathBearingResult.status).toBe('invalid');
+    expect(pathBearingResult.reason).toMatch(/unexpected fields/i);
+  });
+
+  it('rejects an installer hash mismatch', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    fixture.evidence.artifact.installerSha256 = 'f'.repeat(64);
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/installer hash/i);
+  });
+
+  it('rejects an installed executable hash mismatch', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    fixture.evidence.artifact.installedExecutableSha256 = 'f'.repeat(64);
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/executable hash/i);
+  });
+
+  it('rejects installer application-source and tested-checkout mismatches', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    fixture.evidence.source.installerApplicationTreeSha256 = 'b'.repeat(64);
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+
+    const sourceResult = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(sourceResult.status).toBe('invalid');
+    expect(sourceResult.reason).toMatch(/source tree/i);
+
+    fixture.evidence.source.installerApplicationTreeSha256 = fixture.applicationTreeSha256;
+    fixture.evidence.source.testedCheckoutSha = '3'.repeat(40);
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+    const checkoutResult = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+
+    expect(checkoutResult.status).toBe('invalid');
+    expect(checkoutResult.reason).toMatch(/tested source/i);
+  });
+
+  it('rejects an installer source commit mismatch', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, {
+      ...fixture.expected,
+      installerSourceCommit: '4'.repeat(40),
+    });
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/source commit/i);
+  });
+
+  it('rejects owner evidence presented as a hosted workflow run', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, {
+      ...fixture.expected,
+      hosted: true,
+      eventName: 'pull_request',
+      runId: '123456789',
+      workflowName: 'Windows installer',
+      workflowUrl: 'https://github.com/sid-cloud-hash/CaseForge/actions/runs/123456789',
+    });
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/run metadata/i);
+  });
+
+  it('rejects hosted evidence with missing run metadata', async () => {
+    const fixture = await createDesktopUiEvidenceFixture({ mode: 'hosted' });
+    fixture.evidence.execution.workflowUrl = null;
+    await writeFile(fixture.evidencePath, JSON.stringify(fixture.evidence));
+
+    const result = await verifyDesktopUiEvidence(fixture.evidencePath, {
+      ...fixture.expected,
+      workflowUrl: null,
+    });
+
+    expect(result.status).toBe('invalid');
+    expect(result.reason).toMatch(/missing GitHub Actions run metadata/i);
+  });
+
+  it('accepts hosted evidence only for the matching GitHub Actions run', async () => {
+    const fixture = await createDesktopUiEvidenceFixture({ mode: 'hosted' });
+
+    const verified = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+    const report = buildQualityReport(
+      validQualityReportInput({
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          bytes: 42,
+          sha256: fixture.installerSha256,
+          signatureStatus: 'NotSigned',
+          buildStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        desktopUiEvidence: verified,
+        hostedExecution: true,
+      }),
+    );
+
+    expect(report.desktop.hostedUiSmokeStatus).toBe('passed');
+    expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
   });
 });
 
@@ -1130,6 +1478,12 @@ describe('buildQualityReport', () => {
         commands: [
           { name: 'audit', command: 'npm audit', status: 'failed', exitCode: 1 },
           { name: 'lint', command: 'npm run lint', status: 'failed', exitCode: 1 },
+          {
+            name: 'desktop-ui',
+            command: 'node scripts/desktop-ui-smoke.mjs',
+            status: 'failed',
+            exitCode: 1,
+          },
         ],
         tests: {
           unit: {
@@ -1158,7 +1512,6 @@ describe('buildQualityReport', () => {
           dirtyPathCount: 2,
           identityStatus: 'mismatch',
         },
-        desktopUiSmokeStatus: 'failure',
         installerSmokeStatus: 'failure',
         accessibility: {
           status: 'available',
@@ -1242,8 +1595,12 @@ describe('buildQualityReport', () => {
       { check: 'Manual screen-reader review', status: 'not verified' },
       { check: 'Owner visual review of installed Windows application', status: 'not verified' },
       {
-        check: 'Installed WebView2 UI smoke via Tauri W3C WebDriver',
-        status: 'not performed in this workflow',
+        check: 'Hosted installed WebView2 UI smoke via Tauri W3C WebDriver',
+        status: 'not run',
+      },
+      {
+        check: 'Owner-run installed UI evidence for identical installer and executable',
+        status: 'not supplied',
       },
       {
         check: 'Installed WebView2 renderer offline emulation',
@@ -1488,11 +1845,23 @@ describe('buildQualityReport', () => {
     expect(report.desktop.startupSmokeStatus).toBe('skipped');
   });
 
-  it('fails when the installed WebView2 UI smoke fails', () => {
-    const report = buildQualityReport(validQualityReportInput({ desktopUiSmokeStatus: 'failure' }));
+  it('fails when the installed WebView2 UI smoke command fails', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        commands: [
+          { name: 'lint', command: 'npm run lint', status: 'passed', exitCode: 0 },
+          {
+            name: 'desktop-ui',
+            command: 'node scripts/desktop-ui-smoke.mjs',
+            status: 'failed',
+            exitCode: 1,
+          },
+        ],
+      }),
+    );
 
     expect(report.status).toBe('failed');
-    expect(report.desktop.uiSmokeStatus).toBe('failure');
+    expect(report.desktop.ownerUiEvidenceStatus).toBe('failed');
   });
 
   it('marks an available Windows installer report incomplete until installed UI evidence passes', () => {
@@ -1512,11 +1881,127 @@ describe('buildQualityReport', () => {
           startupSmokeStatus: 'passed',
         },
         installerSmokeStatus: 'success',
-        desktopUiSmokeStatus: 'not performed in this workflow',
       }),
     );
 
-    expect(report.desktop.uiSmokeStatus).toBe('not performed in this workflow');
+    expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+    expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
+    expect(report.status).toBe('incomplete');
+  });
+
+  it('accepts verified owner evidence without labeling it as hosted UI success', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    const desktopUiEvidence = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+    const input = validQualityReportInput({
+      source: {
+        testedCheckoutSha: fixture.expected.testedCheckoutSha,
+        applicationSourceTreeSha256: fixture.applicationTreeSha256,
+        sourceBranch: 'phase-8-owner-evidence',
+        dirty: false,
+        identityStatus: 'not applicable',
+      },
+      installer: {
+        status: 'available',
+        filename: 'CaseForge-Setup-x64.exe',
+        bytes: 42,
+        sha256: fixture.installerSha256,
+        signatureStatus: 'NotSigned',
+        buildStatus: 'success',
+        startupSmokeStatus: 'passed',
+      },
+      desktopUiEvidence,
+      hostedExecution: true,
+    });
+
+    const report = buildQualityReport(input);
+
+    expect(report.desktop.ownerUiEvidenceStatus).toBe(
+      'owner-run evidence passed for identical binary',
+    );
+    expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+    expect(report.desktop.uiEvidence.artifact.installedExecutableSha256).toBe(
+      fixture.evidence.artifact.installedExecutableSha256,
+    );
+    expect(report.status).toBe('passed');
+  });
+
+  it('does not let owner evidence override a failed hosted UI smoke', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    const desktopUiEvidence = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+    const report = buildQualityReport(
+      validQualityReportInput({
+        commands: [
+          { name: 'lint', command: 'npm run lint', status: 'passed', exitCode: 0 },
+          {
+            name: 'desktop-ui',
+            command: 'node scripts/desktop-ui-smoke.mjs',
+            status: 'failed',
+            exitCode: 1,
+          },
+        ],
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          bytes: 42,
+          sha256: fixture.installerSha256,
+          signatureStatus: 'NotSigned',
+          buildStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        desktopUiEvidence,
+        hostedExecution: true,
+      }),
+    );
+
+    expect(report.desktop.ownerUiEvidenceStatus).toBe(
+      'owner-run evidence passed for identical binary',
+    );
+    expect(report.desktop.hostedUiSmokeStatus).toBe('failed');
+    expect(report.status).toBe('failed');
+  });
+
+  it('does not trust an arbitrary passed UI status string', () => {
+    const report = buildQualityReport(
+      validQualityReportInput({
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          bytes: 1024,
+          sha256: 'synthetic-test-hash',
+          signatureStatus: 'NotSigned',
+          buildStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        desktopUiSmokeStatus: 'passed',
+      }),
+    );
+
+    expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
+    expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+    expect(report.desktop.uiEvidence.status).toBe('not run');
+    expect(report.status).toBe('incomplete');
+  });
+
+  it('keeps the quality evaluation incomplete for malformed evidence', async () => {
+    const fixture = await createDesktopUiEvidenceFixture();
+    await writeFile(fixture.evidencePath, '{invalid json');
+    const desktopUiEvidence = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+    const report = buildQualityReport(
+      validQualityReportInput({
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          bytes: 42,
+          sha256: fixture.installerSha256,
+          signatureStatus: 'NotSigned',
+          buildStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        desktopUiEvidence,
+      }),
+    );
+
+    expect(report.desktop.uiEvidence.status).toBe('invalid');
     expect(report.status).toBe('incomplete');
   });
 
@@ -1524,7 +2009,6 @@ describe('buildQualityReport', () => {
     const report = buildQualityReport(
       validQualityReportInput({
         installerSmokeStatus: 'failure',
-        desktopUiSmokeStatus: 'not run',
         startupSmokeStatus: 'not run',
       }),
     );
@@ -1715,11 +2199,76 @@ describe('renderMarkdown', () => {
 });
 
 describe('generateQualityReport', () => {
-  it('uses the supplied environment without inheriting desktop status from the parent process', async () => {
+  it('runs the enabled UI evidence command and validates its receipt against measured files', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    const outputDirectory = join(await createTemporaryDirectory(), 'quality-output');
+    await mkdir(outputDirectory, { recursive: true });
+    const installerPath = join(outputDirectory, 'CaseForge-Setup-x64.exe');
+    const installedExecutablePath = join(outputDirectory, 'caseforge.exe');
+    await writeFile(installerPath, 'synthetic installer bytes');
+    await writeFile(installedExecutablePath, 'synthetic installed executable bytes');
+    const installerSourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+    }).trim();
+    const applicationTreeSha256 = getApplicationSourceTreeSha256(projectDirectory);
+    const baseline = validQualityReportInput().baseline;
+
+    const runner = async (descriptor) => {
+      if (descriptor.name === 'unit' || descriptor.name === 'e2e') {
+        await writeNativeReports(outputDirectory);
+      }
+      if (descriptor.name === 'desktop-ui') {
+        await writeDesktopUiEvidence({
+          evidencePath: descriptor.env.CASEFORGE_DESKTOP_UI_EVIDENCE_PATH,
+          installerPath,
+          installedExecutablePath,
+          installerSourceCommit,
+          installerApplicationTreeSha256: applicationTreeSha256,
+          root: projectDirectory,
+          env: {},
+        });
+      }
+      return {
+        exitCode: 0,
+        durationMs: 5,
+        stdout: `${descriptor.name} completed`,
+        stderr: '',
+      };
+    };
+
+    const { report } = await generateQualityReport({
+      projectDirectory,
+      outputDirectory,
+      runner,
+      platform: 'win32',
+      env: {
+        CASEFORGE_DESKTOP_UI_SMOKE_ENABLED: 'true',
+        CASEFORGE_INSTALLER_PATH: installerPath,
+        CASEFORGE_APP_BINARY: installedExecutablePath,
+        CASEFORGE_INSTALLER_SOURCE_COMMIT: installerSourceCommit,
+        CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256: applicationTreeSha256,
+      },
+      generatedAt: '2026-11-06T20:00:00.000Z',
+      baseline,
+    });
+
+    expect(report.commands.find((entry) => entry.name === 'desktop-ui').status).toBe('passed');
+    expect(report.desktop.ownerUiEvidenceStatus).toBe(
+      'owner-run evidence passed for identical binary',
+    );
+    expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+    expect(report.desktop.uiEvidence.artifact.installedExecutableSha256).toBe(
+      createHash('sha256').update('synthetic installed executable bytes').digest('hex'),
+    );
+    expect(report.status).toBe('passed');
+  });
+
+  it('ignores a passed desktop UI status string without structured evidence', async () => {
     const projectDirectory = await createGitProjectDirectory();
     const outputDirectory = join(projectDirectory, 'quality-output');
     const previousUiStatus = process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS;
-    process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS = 'failure';
+    process.env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS = 'passed';
 
     try {
       const { report } = await generateQualityReport({
@@ -1738,7 +2287,9 @@ describe('generateQualityReport', () => {
         baseline: null,
       });
 
-      expect(report.desktop.uiSmokeStatus).toBe('not performed in this workflow');
+      expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
+      expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+      expect(report.desktop.uiEvidence.status).toBe('not run');
       expect(report.status).toBe('incomplete');
     } finally {
       if (previousUiStatus === undefined) {

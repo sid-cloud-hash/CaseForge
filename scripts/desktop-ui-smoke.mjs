@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { Builder, By, Capabilities, until } from 'selenium-webdriver';
+import { projectRootFromModule, writeDesktopUiEvidence } from './desktop-ui-evidence.mjs';
 
 const appBinaryPath = process.env.CASEFORGE_APP_BINARY;
+const installerPath = process.env.CASEFORGE_INSTALLER_PATH;
+const evidencePath = process.env.CASEFORGE_DESKTOP_UI_EVIDENCE_PATH;
 const screenshotPath = process.env.CASEFORGE_DESKTOP_UI_SCREENSHOT;
+const projectRoot = projectRootFromModule(import.meta.url);
 const tauriDriverPath =
   process.env.TAURI_DRIVER_PATH ??
   resolve(
@@ -108,12 +112,20 @@ async function waitForDriver() {
   throw new Error(`tauri-driver did not become ready: ${String(lastError)}`);
 }
 
-async function writeWorkflowOutputs() {
-  if (!process.env.GITHUB_OUTPUT) {
-    return;
+async function emitDesktopUiEvidence() {
+  if (!evidencePath) return;
+  if (!installerPath || !existsSync(installerPath)) {
+    throw new Error('CASEFORGE_INSTALLER_PATH must identify the installer used for this UI smoke.');
   }
-
-  await appendFile(process.env.GITHUB_OUTPUT, `ui-smoke-status=${uiSmokeStatus}\n`);
+  await writeDesktopUiEvidence({
+    evidencePath,
+    installerPath,
+    installedExecutablePath: appBinaryPath,
+    installerSourceCommit: process.env.CASEFORGE_INSTALLER_SOURCE_COMMIT,
+    installerApplicationTreeSha256: process.env.CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256,
+    root: projectRoot,
+    env: process.env,
+  });
 }
 
 function stopTauriDriverTree() {
@@ -316,12 +328,6 @@ try {
   } catch (error) {
     cleanupError ??= error;
   }
-  try {
-    await writeWorkflowOutputs();
-  } catch (error) {
-    cleanupError ??= error;
-  }
-
   if (cleanupError) {
     if (primaryError) {
       console.error(`Desktop UI smoke cleanup also failed: ${String(cleanupError)}`);
@@ -335,3 +341,7 @@ if (primaryError) {
 if (cleanupError) {
   throw cleanupError;
 }
+if (uiSmokeStatus !== 'passed') {
+  throw new Error('Installed UI evidence can only be emitted after every smoke assertion passes.');
+}
+await emitDesktopUiEvidence();

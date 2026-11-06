@@ -4,6 +4,11 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  getApplicationSourceTreeSha256,
+  isVerifiedDesktopUiEvidence,
+  verifyDesktopUiEvidence,
+} from './desktop-ui-evidence.mjs';
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const reportSchemaVersion = 1;
@@ -20,7 +25,11 @@ function command(name, label, args, options = {}) {
   };
 }
 
-export function createQualityCommands(outputDirectory, platform = process.platform) {
+export function createQualityCommands(
+  outputDirectory,
+  platform = process.platform,
+  env = process.env,
+) {
   const vitestReport = join(outputDirectory, 'vitest-report.json');
   const playwrightReport = join(outputDirectory, 'playwright-report.json');
   const browserInstallArgs =
@@ -28,7 +37,7 @@ export function createQualityCommands(outputDirectory, platform = process.platfo
       ? ['playwright', 'install', '--with-deps', 'chromium']
       : ['playwright', 'install', 'chromium'];
 
-  return [
+  const commands = [
     command('install', 'npm ci --include=dev', ['ci', '--include=dev'], {
       timeoutMs: 15 * 60 * 1000,
     }),
@@ -84,6 +93,19 @@ export function createQualityCommands(outputDirectory, platform = process.platfo
       { executable: 'cargo' },
     ),
   ];
+
+  if (platform === 'win32' && env.CASEFORGE_DESKTOP_UI_SMOKE_ENABLED === 'true') {
+    commands.push(
+      command('desktop-ui', 'node scripts/desktop-ui-smoke.mjs', ['scripts/desktop-ui-smoke.mjs'], {
+        executable: 'node',
+        env: {
+          CASEFORGE_DESKTOP_UI_EVIDENCE_PATH: join(outputDirectory, 'desktop-ui-evidence.json'),
+        },
+        timeoutMs: 5 * 60 * 1000,
+      }),
+    );
+  }
+  return commands;
 }
 
 function errorText(error) {
@@ -540,14 +562,14 @@ function buildScorecard(report) {
       area: 'Installer reliability',
       status:
         report.desktop.installer.status === 'available' &&
-        ['success', 'passed'].includes(report.desktop.uiSmokeStatus.toLowerCase())
+        report.desktop.uiEvidence.status === 'verified'
           ? 'artifact and installed UI measured'
           : report.desktop.installer.status === 'available'
             ? 'artifact measured'
             : 'not verified',
       evidence:
         report.desktop.installer.status === 'available'
-          ? `${report.desktop.installer.filename}: ${report.desktop.installer.bytes} bytes; signature: ${report.desktop.installer.signatureStatus}; build: ${report.desktop.installer.buildStatus}; install/startup workflow: ${report.desktop.installerSmokeStatus}; startup smoke: ${report.desktop.installer.startupSmokeStatus}; installed UI smoke: ${report.desktop.uiSmokeStatus}.`
+          ? `${report.desktop.installer.filename}: ${report.desktop.installer.bytes} bytes; signature: ${report.desktop.installer.signatureStatus}; build: ${report.desktop.installer.buildStatus}; install/startup workflow: ${report.desktop.installerSmokeStatus}; startup smoke: ${report.desktop.installer.startupSmokeStatus}; hosted UI smoke: ${report.desktop.hostedUiSmokeStatus}; owner-run UI evidence: ${report.desktop.ownerUiEvidenceStatus}; evidence validation: ${report.desktop.uiEvidence.status}.`
           : report.desktop.installer.reason,
       remaining: 'Actual OS-level offline use and owner visual review remain unverified.',
     },
@@ -669,12 +691,20 @@ function buildRecommendations(report) {
       evidence: `CI source identity status: ${report.source.identityStatus}.`,
     });
   }
-  if (report.desktop.uiSmokeStatus.toLowerCase() === 'failure') {
+  if (report.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed') {
     recommendations.push({
       priority: 'high',
       recommendation:
         'Investigate the installed WebView2 UI smoke failure before accepting the desktop artifact.',
       evidence: 'The installed-app browser journey did not complete successfully.',
+    });
+  }
+  if (report.desktop.uiEvidence.status === 'invalid') {
+    recommendations.push({
+      priority: 'high',
+      recommendation:
+        'Correct the installed UI evidence provenance or binary/source binding before accepting the desktop artifact.',
+      evidence: report.desktop.uiEvidence.reason,
     });
   }
   if (['failure', 'failed'].includes(report.desktop.installerSmokeStatus.toLowerCase())) {
@@ -810,6 +840,7 @@ export function compareBaseline(current, baseline) {
 }
 
 export function buildQualityReport(input) {
+  const verifiedUiEvidence = isVerifiedDesktopUiEvidence(input.desktopUiEvidence);
   const report = {
     schemaVersion: reportSchemaVersion,
     generatedAt: input.generatedAt,
@@ -833,7 +864,46 @@ export function buildQualityReport(input) {
       buildStatus: input.desktopBuildStatus,
       installerSmokeStatus: input.installerSmokeStatus ?? 'not performed in this workflow',
       startupSmokeStatus: input.startupSmokeStatus,
-      uiSmokeStatus: input.desktopUiSmokeStatus ?? 'not performed in this workflow',
+      hostedUiSmokeStatus:
+        verifiedUiEvidence && input.desktopUiEvidence.mode === 'hosted'
+          ? 'passed'
+          : input.hostedExecution &&
+              input.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed'
+            ? 'failed'
+            : input.hostedExecution && input.desktopUiEvidence?.status === 'invalid'
+              ? 'invalid evidence'
+              : 'not run',
+      ownerUiEvidenceStatus:
+        verifiedUiEvidence && input.desktopUiEvidence.mode === 'owner'
+          ? 'owner-run evidence passed for identical binary'
+          : !input.hostedExecution &&
+              input.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed'
+            ? 'failed'
+            : !input.hostedExecution && input.desktopUiEvidence?.status === 'invalid'
+              ? 'invalid (not accepted)'
+              : 'not supplied',
+      uiEvidence: verifiedUiEvidence
+        ? {
+            status: 'verified',
+            schemaVersion: input.desktopUiEvidence.schemaVersion,
+            mode: input.desktopUiEvidence.mode,
+            trust:
+              input.desktopUiEvidence.mode === 'owner'
+                ? 'Unsigned owner-generated receipt; hashes and metadata are consistent, but UI execution is not cryptographically attested.'
+                : 'Unsigned receipt produced in this GitHub Actions run; provenance is based on the successful workflow command and matching run metadata.',
+            completedAt: input.desktopUiEvidence.completedAt,
+            source: input.desktopUiEvidence.source,
+            artifact: input.desktopUiEvidence.artifact,
+            execution: input.desktopUiEvidence.execution,
+            checks: input.desktopUiEvidence.checks,
+            network: input.desktopUiEvidence.network,
+          }
+        : {
+            status: input.desktopUiEvidence?.status === 'invalid' ? 'invalid' : 'not run',
+            reason:
+              input.desktopUiEvidence?.reason ??
+              'No hash-bound installed UI evidence was supplied.',
+          },
       rendererOfflineStatus: input.rendererOfflineStatus ?? 'not performed in this workflow',
       offlineStatus: input.ownerOfflineStatus ?? 'not verified',
     },
@@ -856,8 +926,21 @@ export function buildQualityReport(input) {
       { check: 'Manual screen-reader review', status: 'not verified' },
       { check: 'Owner visual review of installed Windows application', status: 'not verified' },
       {
-        check: 'Installed WebView2 UI smoke via Tauri W3C WebDriver',
-        status: input.desktopUiSmokeStatus ?? 'not performed in this workflow',
+        check: 'Hosted installed WebView2 UI smoke via Tauri W3C WebDriver',
+        status:
+          verifiedUiEvidence && input.desktopUiEvidence.mode === 'hosted'
+            ? 'passed'
+            : input.hostedExecution &&
+                input.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed'
+              ? 'failed'
+              : 'not run',
+      },
+      {
+        check: 'Owner-run installed UI evidence for identical installer and executable',
+        status:
+          verifiedUiEvidence && input.desktopUiEvidence.mode === 'owner'
+            ? 'owner-run evidence passed for identical binary'
+            : 'not supplied',
       },
       {
         check: 'Installed WebView2 renderer offline emulation',
@@ -893,7 +976,7 @@ export function buildQualityReport(input) {
   );
   const installedUiEvidenceIncomplete =
     report.desktop.installer.status === 'available' &&
-    !['success', 'passed'].includes(report.desktop.uiSmokeStatus.toLowerCase());
+    report.desktop.uiEvidence.status !== 'verified';
   const incompleteEvidence =
     report.accessibility.status !== 'available' ||
     commandUnavailable ||
@@ -908,13 +991,11 @@ export function buildQualityReport(input) {
     report.desktop.buildStatus,
     report.desktop.installerSmokeStatus,
     report.desktop.startupSmokeStatus,
-    report.desktop.uiSmokeStatus,
   ].some((status) => ['failure', 'failed', 'cancelled'].includes(status.toLowerCase()));
   const desktopSkipped = [
     report.desktop.installerSmokeStatus,
     report.desktop.buildStatus,
     report.desktop.startupSmokeStatus,
-    report.desktop.uiSmokeStatus,
   ].some((status) => ['skipped', 'not run'].includes(status.toLowerCase()));
   report.baselineComparison = compareBaseline(report, input.baseline);
   const sourceUnavailable = !report.source.testedCheckoutSha || !report.source.sourceBranch;
@@ -1020,6 +1101,7 @@ export function renderMarkdown(report) {
 
 - **Evaluation:** ${report.status.toUpperCase()}
 - **Tested checkout SHA:** \`${report.source.testedCheckoutSha ?? 'unavailable'}\`
+- **Application source-tree SHA-256:** \`${report.source.applicationSourceTreeSha256 ?? 'unavailable'}\`
 - **GitHub action SHA:** \`${report.source.actionSha ?? 'not available'}\`
 - **GitHub Actions event:** \`${report.source.eventName ?? 'not available'}\`
 - **PR head SHA:** \`${report.source.pullRequestHeadSha ?? 'not applicable'}\`
@@ -1068,10 +1150,15 @@ No runtime performance budget is asserted; the report records byte measurements 
 - Installer install/startup workflow status: ${escapeMarkdown(report.desktop.installerSmokeStatus)}.
 - Desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.
 - Startup smoke status supplied by workflow: ${escapeMarkdown(report.desktop.startupSmokeStatus)}.
-- Installed WebView2 UI smoke status: ${escapeMarkdown(report.desktop.uiSmokeStatus)}.
+- Hosted installed WebView2 UI smoke: ${escapeMarkdown(report.desktop.hostedUiSmokeStatus)}.
+- Owner-run installed UI evidence: ${escapeMarkdown(report.desktop.ownerUiEvidenceStatus)}.
+- Hash-bound UI evidence validation: ${escapeMarkdown(report.desktop.uiEvidence.status)}${report.desktop.uiEvidence.reason ? ` — ${escapeMarkdown(report.desktop.uiEvidence.reason)}` : ''}.
+- UI evidence installer SHA-256: \`${report.desktop.uiEvidence.artifact?.installerSha256 ?? 'not available'}\`.
+- UI evidence installed executable SHA-256: \`${report.desktop.uiEvidence.artifact?.installedExecutableSha256 ?? 'not available'}\`.
+- UI evidence installer application-tree SHA-256: \`${report.desktop.uiEvidence.source?.installerApplicationTreeSha256 ?? 'not available'}\`.
 - Renderer offline-emulation status: ${escapeMarkdown(report.desktop.rendererOfflineStatus)}.
 - Owner OS-level offline check: ${escapeMarkdown(report.desktop.offlineStatus)}.
-- The installed UI smoke uses Tauri's documented W3C WebDriver route and the installed executable. It checks WebView resource-timing entries for external HTTP(S) origins; this is not comprehensive network monitoring or OS-level isolation. The WebView2 bootstrapper may need network access during first install. Renderer offline emulation is not performed by this workflow.
+- The installed UI smoke uses Tauri's documented W3C WebDriver route and the installed executable. Evidence is emitted only after all assertions and cleanup pass, and the report re-hashes the installer and installed executable while validating their application-source-tree and run metadata. Owner evidence is distinct from hosted UI execution. The smoke checks WebView resource-timing entries for external HTTP(S) origins; this is not comprehensive network monitoring or OS-level isolation. The WebView2 bootstrapper may need network access during first install. Renderer offline emulation is not performed by this workflow.
 
 ## Privacy
 
@@ -1262,6 +1349,13 @@ function readGitSource(root, env = process.env) {
       : eventName === 'push'
         ? env.GITHUB_REF_NAME || null
         : gitValue(root, ['branch', '--show-current']) || null;
+  const applicationSourceTreeSha256 = (() => {
+    try {
+      return getApplicationSourceTreeSha256(root);
+    } catch {
+      return null;
+    }
+  })();
   let identityStatus = 'not applicable';
 
   if (eventName === 'pull_request') {
@@ -1293,6 +1387,7 @@ function readGitSource(root, env = process.env) {
     sourceBranch,
     dirty: dirtyPaths === null ? null : dirtyPaths.length > 0,
     dirtyPathCount: dirtyPaths?.length ?? null,
+    applicationSourceTreeSha256,
   };
 }
 
@@ -1333,10 +1428,11 @@ export async function generateQualityReport(options = {}) {
   );
   await mkdir(outputDirectory, { recursive: true });
 
-  const commandList = createQualityCommands(outputDirectory, options.platform ?? process.platform);
+  const platform = options.platform ?? process.platform;
+  const commandList = createQualityCommands(outputDirectory, platform, env);
   const commands = await runCommands(
     commandList,
-    options.runner ?? createCommandRunner(root, options.platform ?? process.platform),
+    options.runner ?? createCommandRunner(root, platform),
   );
   const unitCheck = commands.find((check) => check.name === 'unit');
   const e2eCheck = commands.find((check) => check.name === 'e2e');
@@ -1371,9 +1467,28 @@ export async function generateQualityReport(options = {}) {
     readBaseline(join(root, 'docs', 'QUALITY_BASELINE.json')),
   ]);
   const baseline = Object.hasOwn(options, 'baseline') ? options.baseline : loadedBaseline;
+  const source = options.source ?? readGitSource(root, env);
+  const uiSmokeCommand = commands.find((check) => check.name === 'desktop-ui');
+  const desktopUiEvidence = await verifyDesktopUiEvidence(
+    uiSmokeCommand ? join(outputDirectory, 'desktop-ui-evidence.json') : null,
+    {
+      installerPath: env.CASEFORGE_INSTALLER_PATH,
+      installerSha256: installer.sha256,
+      installedExecutablePath: env.CASEFORGE_APP_BINARY,
+      installerSourceCommit: env.CASEFORGE_INSTALLER_SOURCE_COMMIT,
+      installerApplicationTreeSha256: env.CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256,
+      testedCheckoutSha: source.testedCheckoutSha,
+      testedApplicationTreeSha256: source.applicationSourceTreeSha256,
+      hosted: env.GITHUB_ACTIONS === 'true',
+      eventName: env.GITHUB_EVENT_NAME ?? null,
+      runId: env.GITHUB_RUN_ID ?? null,
+      workflowName: env.GITHUB_WORKFLOW ?? null,
+      workflowUrl: githubRunUrl(env),
+    },
+  );
   const report = buildQualityReport({
     generatedAt,
-    source: options.source ?? readGitSource(root, env),
+    source,
     githubActionsRunUrl: options.githubActionsRunUrl ?? githubRunUrl(env),
     commands,
     tests: { unit, e2e },
@@ -1389,10 +1504,8 @@ export async function generateQualityReport(options = {}) {
       env.CASEFORGE_INSTALLER_SMOKE_STATUS,
       'not performed in this workflow',
     ),
-    desktopUiSmokeStatus: optionalStatus(
-      env.CASEFORGE_DESKTOP_UI_SMOKE_STATUS,
-      'not performed in this workflow',
-    ),
+    desktopUiEvidence,
+    hostedExecution: env.GITHUB_ACTIONS === 'true',
     startupSmokeStatus: optionalStatus(
       env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
       'not performed in this workflow',

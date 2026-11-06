@@ -46,18 +46,36 @@ installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
 
 The Windows installer workflow silently installs the fresh package and checks
-that the **installed executable** remains running during a startup smoke.
-Hosted Tauri W3C WebDriver UI automation was attempted but repeatedly failed
-at session creation with `DevToolsActivePort file doesn't exist`, so it is not
-part of the hosted gate. The quality report records that UI smoke as not
-performed and may be incomplete/nonzero; do not treat it as a pass. The local
-`npm run test:desktop-ui` remains available through Tauri's documented
-`tauri-driver`/Selenium route, but its results must be reported separately from
-hosted CI. Neither the local UI journey nor its limited WebView Resource
-Timing check establishes OS-level network isolation. First installation may
-still require network access to download the WebView2 runtime when it is
-absent; the owner manual checklist is in
+that the **installed executable** remains running during a startup smoke. It
+then attempts the installed UI journey through Tauri's documented W3C
+WebDriver route using the pinned `tauri-driver` and an official EdgeDriver
+matching the runner's Edge version. Previous attempts failed at WebDriver
+session creation with `DevToolsActivePort file doesn't exist`; the restored
+hosted route must still produce a valid receipt and pass on the exact workflow
+run before it counts as hosted UI success. Missing, malformed, or mismatched
+evidence keeps the report incomplete or failed.
+
+The UI smoke emits a versioned receipt only after every assertion and process
+cleanup succeeds. The quality report independently hashes the installer and
+installed executable and validates them against the receipt's installer source
+commit, application source-tree hash, tested checkout, and execution
+provenance. A valid local receipt is reported as **owner-run evidence passed
+for identical binary**; it never changes the separate **hosted UI smoke**
+status. An arbitrary `CASEFORGE_DESKTOP_UI_SMOKE_STATUS=passed` string is not
+evidence. The receipt contains no learner content or local paths. Neither
+hosted nor owner-run UI journeys, nor their limited WebView Resource Timing
+check, establishes OS-level network isolation. First installation may still
+require network access to download the WebView2 runtime when it is absent; the
+owner manual checklist is in
 [`WINDOWS_DESKTOP_VERIFICATION.md`](WINDOWS_DESKTOP_VERIFICATION.md).
+
+Receipts are unsigned, so hash/source/run validation proves only consistency of
+the recorded identifiers with the measured files; it is not cryptographic
+proof that a WebDriver journey ran. Owner-run evidence is a transparent
+self-attestation emitted by the smoke script only after all assertions and
+cleanup pass. A gate that specifically requires independent hosted automation
+must still receive a successful hosted smoke command and matching hosted
+receipt; owner evidence does not override a failed hosted command.
 
 ## Gate 4 — Product usability and accessibility
 

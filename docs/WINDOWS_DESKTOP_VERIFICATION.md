@@ -2,22 +2,60 @@
 
 The Windows installer workflow builds an NSIS artifact from the tested
 checkout, silently installs it, and verifies that the installed process remains
-open for eight seconds. It retains the installer and quality reports. The
-hosted workflow does **not** run the installed-app UI journey: repeated
-Windows 2022 and 2025 attempts failed before the journey when EdgeDriver could
-not create a WebDriver session (`DevToolsActivePort file doesn't exist`),
-including attempts with compatible EdgeDriver versions and application
-process-tree cleanup. The quality report therefore records the UI smoke as
-**not performed**; it may be incomplete/nonzero. This is not a UI pass.
+open for eight seconds. It then installs the pinned Tauri driver and an
+official Microsoft EdgeDriver matching the runner's installed Edge and asks
+the quality report to run the installed-app UI journey. The report retains the
+installer and report artifacts. Earlier Windows 2022/2025 attempts failed
+before the journey when EdgeDriver could not create a WebDriver session
+(`DevToolsActivePort file doesn't exist`), including attempts with compatible
+EdgeDriver versions and process-tree cleanup. The workflow now retries the
+supported route; a successful driver setup alone is not a UI pass. A missing,
+failed, or invalid smoke receipt keeps the quality evaluation failed or
+incomplete.
 
 The local installed-app smoke remains available as `npm run test:desktop-ui`.
 It uses Tauri's documented W3C WebDriver route (`tauri-driver`, Microsoft Edge
 WebDriver, and Selenium), targeting the executable from a silent-installed
 application. The packaged app does not ship a WebDriver plugin, debugging
 port, or additional permission, and the test does not use a separate CDP
-client. For a manual run, install the app and compatible drivers, set
-`CASEFORGE_APP_BINARY` to the installed executable and `TAURI_DRIVER_PATH` to
-`tauri-driver`, ensure `msedgedriver` is on `PATH`, then run the command.
+client. For a manual owner run, install the app and compatible drivers, then set
+`CASEFORGE_APP_BINARY` to the installed executable,
+`CASEFORGE_INSTALLER_PATH` to the exact installer, and `TAURI_DRIVER_PATH` to
+`tauri-driver`. Ensure `msedgedriver` is on `PATH`. Supply
+`CASEFORGE_INSTALLER_SOURCE_COMMIT` and
+`CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256` from the exact installer build,
+set `CASEFORGE_DESKTOP_UI_SMOKE_ENABLED=true`, and run
+`npm run quality:report`. For example, the application-tree hash for the
+current checkout can be printed with:
+
+```powershell
+node --input-type=module -e "import('./scripts/desktop-ui-evidence.mjs').then((module) => console.log(module.getApplicationSourceTreeSha256(process.cwd())))"
+```
+
+The report's desktop UI command writes a versioned JSON receipt only after
+every UI assertion and process cleanup succeeds. It records no local filesystem
+paths or learner content. The receipt binds the measured installer SHA-256,
+installed `caseforge.exe` SHA-256, installer source commit and application
+source-tree hash, tested checkout/tree, required check identifiers, and owner
+or GitHub Actions run metadata. The report independently hashes the configured
+installer and installed executable and validates every binding. Unexpected
+fields, absent/malformed receipts, mismatched hashes/source/run metadata, or
+the legacy `CASEFORGE_DESKTOP_UI_SMOKE_STATUS=passed` string alone cannot pass
+the installed UI gate. The application-tree hash covers the tracked `src/`,
+`public/`, `src-tauri/`, `index.html`, `package.json`, `package-lock.json`,
+`vite.config.ts`, and `tsconfig.json` Git tree entries; unrelated docs,
+workflow, and quality-tooling edits do not change the app-source identity.
+
+The report labels accepted local receipts **owner-run evidence passed for
+identical binary** and labels UI automation performed in the same workflow as
+**hosted UI smoke passed**. An owner receipt never changes hosted smoke status.
+Receipts are intentionally unsigned: their hash/source checks establish that
+the recorded identifiers match the measured files, not a cryptographic proof
+that a human or WebDriver actually performed the UI journey. The owner-run
+label is therefore a transparent self-attestation backed by the local smoke
+script's success-only emission path, not an independently trusted hosted
+attestation. If a gate requires independently executed hosted UI automation, a
+valid owner receipt does not satisfy that requirement.
 Microsoft's version requirement is that Edge WebDriver match Microsoft Edge's
 first three version components; the Evergreen WebView2 runtime version is
 recorded separately and is not used as the driver version selector.
