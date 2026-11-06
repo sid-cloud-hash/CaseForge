@@ -49,6 +49,25 @@ jobs:
             exit $exitCode
           }
 
+      - name: Update Evergreen WebView2 Runtime
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $runtimeInstaller = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebView2RuntimeInstaller.exe"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $runtimeInstaller -TimeoutSec 60
+          $signature = Get-AuthenticodeSignature -FilePath $runtimeInstaller
+          if (
+            $signature.Status -ne "Valid" -or
+            -not $signature.SignerCertificate -or
+            $signature.SignerCertificate.Subject -notmatch "Microsoft Corporation"
+          ) {
+            throw "The Evergreen WebView2 bootstrapper did not have a valid Microsoft Authenticode signature."
+          }
+          $runtimeProcess = Start-Process -FilePath $runtimeInstaller -ArgumentList @("/silent", "/install") -Wait -PassThru
+          if ($runtimeProcess.ExitCode -ne 0) {
+            throw "The Evergreen WebView2 installer exited with code $($runtimeProcess.ExitCode)."
+          }
+
       - name: Install and launch the packaged application
         id: installer-smoke
         timeout-minutes: 10
