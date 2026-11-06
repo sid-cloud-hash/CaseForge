@@ -45,19 +45,19 @@ diagnostics, and does not prevent later checks from running. An absent
 installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
 
-The Windows installer workflow launches the **installed executable** using
-Tauri's documented W3C WebDriver route (`tauri-driver`, Microsoft Edge
-WebDriver, and Selenium). It exercises synthetic Case 001, evidence search,
-claim feedback, report preview and local Markdown generation, and checks
-WebView Resource Timing entries for external HTTP(S) origins. That limited
-browser-side check is neither comprehensive network monitoring nor an
-OS-level network-disconnection test. The workflow does not emulate renderer
-offline mode. First installation may still require network access to download
-the WebView2 runtime when it is absent; the owner manual checklist is in
+The Windows installer workflow silently installs the fresh package and checks
+that the **installed executable** remains running during a startup smoke.
+Hosted Tauri W3C WebDriver UI automation was attempted but repeatedly failed
+at session creation with `DevToolsActivePort file doesn't exist`, so it is not
+part of the hosted gate. The quality report records that UI smoke as not
+performed and may be incomplete/nonzero; do not treat it as a pass. The local
+`npm run test:desktop-ui` remains available through Tauri's documented
+`tauri-driver`/Selenium route, but its results must be reported separately from
+hosted CI. Neither the local UI journey nor its limited WebView Resource
+Timing check establishes OS-level network isolation. First installation may
+still require network access to download the WebView2 runtime when it is
+absent; the owner manual checklist is in
 [`WINDOWS_DESKTOP_VERIFICATION.md`](WINDOWS_DESKTOP_VERIFICATION.md).
-See the [Tauri WebDriver overview](https://v2.tauri.app/develop/tests/webdriver/)
-and [Tauri's direct Selenium example](https://v2.tauri.app/develop/tests/webdriver/example/selenium/)
-for the supported driver integration.
 
 ## Gate 4 — Product usability and accessibility
 
