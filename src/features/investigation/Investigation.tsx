@@ -885,7 +885,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <div className="step-intro">
             <div>
               <p className="detail-kicker">Step 04 · Feedback</p>
-              <h2>Review the reasoning, not just the score.</h2>
+              <h2 tabIndex={-1}>Review the reasoning, not just the score.</h2>
               <p>
                 Every expected classification is linked to the evidence records that support the
                 answer key.
