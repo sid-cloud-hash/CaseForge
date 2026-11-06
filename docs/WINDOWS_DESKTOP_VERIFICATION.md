@@ -15,9 +15,12 @@ must match per [Microsoft's WebDriver guidance](https://learn.microsoft.com/en-u
 The Tauri implementation follows its
 [WebDriver overview](https://v2.tauri.app/develop/tests/webdriver/) and
 [direct Selenium example](https://v2.tauri.app/develop/tests/webdriver/example/selenium/).
-The packaged app does not ship a WebDriver plugin, debugging port, or
-additional permission. The test uses Tauri's W3C WebDriver interface, not a
-separate CDP client.
+The packaged app does not ship a WebDriver plugin, persistent debugging port,
+or additional permission. For the W3C session only, the test passes
+`webviewOptions.additionalBrowserArguments: ["--remote-debugging-port=0"]`
+through Tauri's `tauri:options` capability so WebView2 can allocate an
+ephemeral port. This is test-session configuration, not app configuration, and
+the test uses Tauri's W3C WebDriver interface rather than a separate CDP client.
 
 The automated UI journey exercises synthetic Case 001, evidence search, claim
 feedback, report preview, and local Markdown generation. It checks the report
