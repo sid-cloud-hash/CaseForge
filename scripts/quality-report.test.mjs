@@ -20,6 +20,7 @@ import {
   parseVitestReport,
   renderMarkdown,
   runCommands,
+  selectQualityExitStatus,
 } from './quality-report.mjs';
 import {
   desktopUiChecks,
@@ -1927,6 +1928,30 @@ describe('buildQualityReport', () => {
     expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
     expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
     expect(report.status).toBe('incomplete');
+    expect(report.automationStatus).toBe('passed');
+    expect(report.releaseReadiness.status).toBe('blocked');
+    expect(report.desktop.offlineStatus).toBe('not verified');
+    expect(renderMarkdown(report)).toContain('**Release readiness:** BLOCKED');
+    expect(selectQualityExitStatus(report, [])).toBe('incomplete');
+    expect(selectQualityExitStatus(report, ['--automation-only'])).toBe('passed');
+  });
+
+  it('keeps automation incomplete when the requested installer is missing', () => {
+    const report = buildQualityReport(validQualityReportInput({ windowsInstallerExpected: true }));
+
+    expect(report.automationStatus).toBe('incomplete');
+    expect(report.status).toBe('incomplete');
+    expect(report.releaseReadiness.status).toBe('blocked');
+  });
+
+  it('rejects unknown or repeated quality report exit modes', () => {
+    const report = buildQualityReport(validQualityReportInput());
+    expect(() => selectQualityExitStatus(report, ['--unknown'])).toThrow(
+      'Unsupported quality report argument.',
+    );
+    expect(() =>
+      selectQualityExitStatus(report, ['--automation-only', '--automation-only']),
+    ).toThrow('Unsupported quality report argument.');
   });
 
   it('accepts verified owner evidence without labeling it as hosted UI success', async () => {
@@ -1998,6 +2023,8 @@ describe('buildQualityReport', () => {
     );
     expect(report.desktop.hostedUiSmokeStatus).toBe('failed');
     expect(report.status).toBe('failed');
+    expect(report.automationStatus).toBe('failed');
+    expect(selectQualityExitStatus(report, ['--automation-only'])).toBe('failed');
   });
 
   it('does not trust an arbitrary passed UI status string', () => {
@@ -2043,6 +2070,7 @@ describe('buildQualityReport', () => {
 
     expect(report.desktop.uiEvidence.status).toBe('invalid');
     expect(report.status).toBe('incomplete');
+    expect(report.automationStatus).toBe('incomplete');
   });
 
   it('fails when the fresh installer installation/startup step fails', () => {
@@ -2239,6 +2267,49 @@ describe('renderMarkdown', () => {
 });
 
 describe('generateQualityReport', () => {
+  it('writes separate automation and release statuses for a hosted installer without a UI run', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    const outputDirectory = join(projectDirectory, 'quality-output');
+    await mkdir(outputDirectory);
+    await mkdir(join(projectDirectory, 'dist'));
+    await writeFile(join(projectDirectory, 'dist', 'index.html'), '<main>fixture</main>');
+    const installerPath = join(outputDirectory, 'CaseForge-Setup-x64.exe');
+    await writeFile(installerPath, 'synthetic installer');
+
+    const { jsonPath, markdownPath } = await generateQualityReport({
+      projectDirectory,
+      outputDirectory,
+      runner: successfulRunnerFor(outputDirectory),
+      platform: 'win32',
+      env: {
+        GITHUB_ACTIONS: 'true',
+        CASEFORGE_INSTALLER_PATH: installerPath,
+        CASEFORGE_DESKTOP_BUILD_STATUS: 'success',
+        CASEFORGE_INSTALLER_SMOKE_STATUS: 'success',
+        CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: 'passed',
+      },
+      source: {
+        testedCheckoutSha: '1'.repeat(40),
+        sourceBranch: 'phase-8',
+        dirty: false,
+        identityStatus: 'verified',
+      },
+      baseline: { checks: { lint: 'failed' } },
+    });
+    const report = JSON.parse(await readFile(jsonPath, 'utf8'));
+    const markdown = await readFile(markdownPath, 'utf8');
+
+    expect(report.automationStatus).toBe('passed');
+    expect(report.status).toBe('incomplete');
+    expect(report.releaseReadiness.status).toBe('blocked');
+    expect(report.desktop.hostedUiSmokeStatus).toBe('not run');
+    expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
+    expect(report.desktop.offlineStatus).toBe('not verified');
+    expect(markdown).toContain('**Automated checks:** PASSED');
+    expect(markdown).toContain('**Evaluation:** INCOMPLETE');
+    expect(markdown).toContain('**Release readiness:** BLOCKED');
+  }, 15_000);
+
   it('runs the enabled UI evidence command and validates its receipt against measured files', async () => {
     const projectDirectory = await createGitProjectDirectory();
     const outputDirectory = join(await createTemporaryDirectory(), 'quality-output');
@@ -2406,7 +2477,9 @@ describe('generateQualityReport', () => {
         (check) => check.check === 'Qualified SOC practitioner review of CF-001',
       ).status,
     ).toBe('not verified');
-    expect(savedReport.status).toBe('passed');
+    expect(savedReport.status).toBe('incomplete');
+    expect(savedReport.automationStatus).toBe('incomplete');
+    expect(savedReport.releaseReadiness.status).toBe('blocked');
     expect(report).toEqual(savedReport);
     expect(markdown).toContain(source.testedCheckoutSha);
     expect(markdown).toContain(source.sourceBranch);

@@ -2,16 +2,20 @@
 
 The Windows installer workflow builds an NSIS artifact from the tested
 checkout, silently installs it, and verifies that the installed process remains
-open for eight seconds. It then installs the pinned Tauri driver and an
-official Microsoft EdgeDriver matching the runner's Evergreen WebView2 Runtime
-and asks the quality report to run the installed-app UI journey. The report retains the
-installer and report artifacts. Earlier Windows 2022/2025 attempts failed
+open for eight seconds. It retains the installer and quality report artifacts,
+but does not perform the installed-app UI journey. Earlier Windows 2022/2025 attempts failed
 before the journey when EdgeDriver could not create a WebDriver session
 (`DevToolsActivePort file doesn't exist`), including attempts with compatible
-EdgeDriver versions and process-tree cleanup. The workflow now retries the
-supported route; a successful driver setup alone is not a UI pass. A missing,
-failed, or invalid smoke receipt keeps the quality evaluation failed or
-incomplete.
+EdgeDriver versions and process-tree cleanup. In
+[run 43013440017](https://github.com/sid-cloud-hash/CaseForge/actions/runs/43013440017),
+the WebView2 Runtime and EdgeDriver both matched at `156.0.4314.58`, but session
+creation still failed. The root cause is not established.
+
+The workflow selects the report's automated-check exit status; it does not
+convert a missing UI journey into a pass. The full evaluation is incomplete
+without installed UI evidence and release readiness is blocked until owner
+approval and manual verification. A failed attempted UI smoke or invalid
+supplied evidence remains non-passing.
 
 The local installed-app smoke remains available as `npm run test:desktop-ui`.
 It uses Tauri's documented W3C WebDriver route (`tauri-driver`, Microsoft Edge
@@ -56,11 +60,8 @@ label is therefore a transparent self-attestation backed by the local smoke
 script's success-only emission path, not an independently trusted hosted
 attestation. If a gate requires independently executed hosted UI automation, a
 valid owner receipt does not satisfy that requirement.
-Microsoft's WebView2-specific guidance requires Edge WebDriver to match the
-WebView2 Runtime used by the app. The workflow reads the documented
-per-machine and per-user Evergreen Runtime registry keys, reports the runtime,
-Edge browser, and driver versions, and downloads the exact matching driver.
-Missing or conflicting runtime versions fail setup rather than guessing.
+Microsoft's WebView2-specific guidance requires the Edge WebDriver used for
+the optional local smoke to match the WebView2 Runtime used by the app.
 
 The smoke writes bounded, test-only session diagnostics beneath the ignored
 `artifacts/quality/desktop-ui-diagnostics/` directory. They include the installed

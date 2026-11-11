@@ -853,6 +853,12 @@ export function buildQualityReport(input) {
     source: input.source,
     githubActionsRunUrl: input.githubActionsRunUrl,
     status: 'passed',
+    automationStatus: 'passed',
+    releaseReadiness: {
+      status: 'blocked',
+      reason:
+        'Owner release approval and outstanding manual verification are not established by this report.',
+    },
     commands: input.commands,
     tests: { unit: input.tests.unit, e2e: input.tests.e2e },
     accessibility: input.accessibility,
@@ -979,13 +985,18 @@ export function buildQualityReport(input) {
   const installedUiEvidenceIncomplete =
     report.desktop.installer.status === 'available' &&
     (input.hostedExecution ? !hostedUiPassed : report.desktop.uiEvidence.status !== 'verified');
+  const attemptedUiEvidenceIncomplete =
+    Boolean(uiCommand) &&
+    (input.hostedExecution ? !hostedUiPassed : report.desktop.uiEvidence.status !== 'verified');
   const incompleteEvidence =
     report.accessibility.status !== 'available' ||
     commandUnavailable ||
     testSkipped ||
     testCountsIncomplete ||
     testIncomplete ||
-    installedUiEvidenceIncomplete ||
+    attemptedUiEvidenceIncomplete ||
+    report.desktop.uiEvidence.status === 'invalid' ||
+    (input.windowsInstallerExpected && report.desktop.installer.status !== 'available') ||
     report.source.dirty !== false ||
     report.source.identityStatus === 'mismatch' ||
     report.source.identityStatus === 'unavailable';
@@ -1002,7 +1013,7 @@ export function buildQualityReport(input) {
   report.baselineComparison = compareBaseline(report, input.baseline);
   const sourceUnavailable = !report.source.testedCheckoutSha || !report.source.sourceBranch;
 
-  report.status =
+  report.automationStatus =
     commandFailures || testFailures || axeFindings > 0 || desktopFailure
       ? 'failed'
       : incompleteEvidence ||
@@ -1011,6 +1022,10 @@ export function buildQualityReport(input) {
           report.baselineComparison.status !== 'compared'
         ? 'incomplete'
         : 'passed';
+  report.status =
+    report.automationStatus === 'passed' && installedUiEvidenceIncomplete
+      ? 'incomplete'
+      : report.automationStatus;
   report.scorecard = buildScorecard(report);
   report.recommendations = buildRecommendations(report);
 
@@ -1102,6 +1117,8 @@ export function renderMarkdown(report) {
 ## Executive status
 
 - **Evaluation:** ${report.status.toUpperCase()}
+- **Automated checks:** ${report.automationStatus.toUpperCase()}
+- **Release readiness:** ${report.releaseReadiness.status.toUpperCase()} — ${escapeMarkdown(report.releaseReadiness.reason)}
 - **Tested checkout SHA:** \`${report.source.testedCheckoutSha ?? 'unavailable'}\`
 - **Application source-tree SHA-256:** \`${report.source.applicationSourceTreeSha256 ?? 'unavailable'}\`
 - **GitHub action SHA:** \`${report.source.actionSha ?? 'not available'}\`
@@ -1508,6 +1525,7 @@ export async function generateQualityReport(options = {}) {
     ),
     desktopUiEvidence,
     hostedExecution: env.GITHUB_ACTIONS === 'true',
+    windowsInstallerExpected: Boolean(env.CASEFORGE_INSTALLER_PATH),
     startupSmokeStatus: optionalStatus(
       env.CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS,
       'not performed in this workflow',
@@ -1528,12 +1546,23 @@ export async function generateQualityReport(options = {}) {
   return { report, jsonPath, markdownPath };
 }
 
+export function selectQualityExitStatus(report, args) {
+  if (args.some((arg) => arg !== '--automation-only') || args.length > 1) {
+    throw new Error('Unsupported quality report argument.');
+  }
+  return args[0] === '--automation-only' ? report.automationStatus : report.status;
+}
+
 async function main() {
+  const args = process.argv.slice(2);
   const { report, jsonPath, markdownPath } = await generateQualityReport();
   console.log(`Quality report: ${markdownPath}`);
   console.log(`Machine-readable report: ${jsonPath}`);
   console.log(`Evaluation status: ${report.status}`);
-  if (report.status !== 'passed') {
+  console.log(`Automated checks status: ${report.automationStatus}`);
+  console.log(`Release readiness: ${report.releaseReadiness.status}`);
+  const selectedStatus = selectQualityExitStatus(report, args);
+  if (selectedStatus !== 'passed') {
     process.exitCode = 1;
   }
 }

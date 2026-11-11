@@ -22,6 +22,9 @@ Run the checks that actually exist in the repository:
 
 - `npm run quality:report` for the unified JSON/Markdown evaluation; its
   nonzero exit means a required check failed or evidence was incomplete.
+- The Windows installer workflow uses `npm run quality:report -- --automation-only`
+  for its automated CI check. This selects only the automated-check exit status;
+  the report still records the full evaluation and blocked release readiness.
 - Format and lint checks.
 - TypeScript type checking.
 - Unit and component tests.
@@ -46,14 +49,14 @@ installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
 
 The Windows installer workflow silently installs the fresh package and checks
-that the **installed executable** remains running during a startup smoke. It
-then attempts the installed UI journey through Tauri's documented W3C
-WebDriver route using the pinned `tauri-driver` and an official EdgeDriver
-matching the runner's Evergreen WebView2 Runtime version. Previous attempts
-failed at WebDriver session creation with `DevToolsActivePort file doesn't exist`; the restored
-hosted route must still produce a valid receipt and pass on the exact workflow
-run before it counts as hosted UI success. Missing, malformed, or mismatched
-evidence keeps the report incomplete or failed.
+that the **installed executable** remains running during a startup smoke.
+It does not perform the installed UI journey: hosted attempts failed at
+WebDriver session creation with `DevToolsActivePort file doesn't exist`.
+Automated CI may pass when the required automated checks pass, but the full
+evaluation remains incomplete without installed UI evidence, and release
+readiness remains blocked pending owner approval and manual checks. An attempted
+UI command that fails, or missing, malformed, or mismatched evidence from an
+attempt, still makes the automated evaluation non-passing.
 
 The UI smoke emits a versioned receipt only after every assertion and process
 cleanup succeeds. The quality report independently hashes the installer and
