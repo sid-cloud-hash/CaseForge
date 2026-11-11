@@ -99,13 +99,29 @@ establish that the operating system is disconnected.
   product-owner trust decision or a claim that the installer is signed by a
   verified publisher.
 
+## Installer from run 43045907295
+
+The `CaseForge-Setup-x64.exe` installer from
+[run 43045907295](https://github.com/sid-cloud-hash/CaseForge/actions/runs/43045907295)
+has reported SHA-256
+`a6c8d11b82a2809949e13bc977b139a6b8626126fcdffb272d1da2a1d48bb373`,
+size 1,946,573 bytes, and Authenticode status `NotSigned`. The owner has not
+independently confirmed testing this installer. No individual checklist step
+is marked complete for it, and Windows and WebView2 versions were not supplied.
+
+The workflow's hosted UI journey was not run and its full evaluation remains
+incomplete, with release readiness blocked. Installed UI, the complete
+OS-disconnected journey and export, keyboard-only, screen-reader, mobile,
+privacy/network, and independent practitioner checks remain unverified for
+this installer. No release approval is implied.
+
 ## Owner-reported verification of run 43025801865
 
 The owner reported successfully installing and starting CaseForge, viewing the
 overview, opening Case 001, searching evidence, completing the claim audit,
 viewing feedback and report preview, exporting Markdown, and inspecting the
-exported file in Notepad. The owner also reported using the application with
-the network disconnected after installation.
+exported file in Notepad. The owner confirmed report readability and application
+operation with the network disconnected after installation.
 
 The reported artifact is `CaseForge-Setup-x64.exe` from
 [run 43025801865](https://github.com/sid-cloud-hash/CaseForge/actions/runs/43025801865),
