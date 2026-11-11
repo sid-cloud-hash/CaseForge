@@ -3,8 +3,8 @@
 The Windows installer workflow builds an NSIS artifact from the tested
 checkout, silently installs it, and verifies that the installed process remains
 open for eight seconds. It then installs the pinned Tauri driver and an
-official Microsoft EdgeDriver matching the runner's installed Edge and asks
-the quality report to run the installed-app UI journey. The report retains the
+official Microsoft EdgeDriver matching the runner's Evergreen WebView2 Runtime
+and asks the quality report to run the installed-app UI journey. The report retains the
 installer and report artifacts. Earlier Windows 2022/2025 attempts failed
 before the journey when EdgeDriver could not create a WebDriver session
 (`DevToolsActivePort file doesn't exist`), including attempts with compatible
@@ -56,9 +56,11 @@ label is therefore a transparent self-attestation backed by the local smoke
 script's success-only emission path, not an independently trusted hosted
 attestation. If a gate requires independently executed hosted UI automation, a
 valid owner receipt does not satisfy that requirement.
-Microsoft's version requirement is that Edge WebDriver match Microsoft Edge's
-first three version components; the Evergreen WebView2 runtime version is
-recorded separately and is not used as the driver version selector.
+Microsoft's WebView2-specific guidance requires Edge WebDriver to match the
+WebView2 Runtime used by the app. The workflow reads the documented
+per-machine and per-user Evergreen Runtime registry keys, reports the runtime,
+Edge browser, and driver versions, and downloads the exact matching driver.
+Missing or conflicting runtime versions fail setup rather than guessing.
 
 When run successfully, the UI journey exercises synthetic Case 001, evidence
 search, claim feedback, report preview, and local Markdown generation. It

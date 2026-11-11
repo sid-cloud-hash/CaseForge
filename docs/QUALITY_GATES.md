@@ -49,8 +49,8 @@ The Windows installer workflow silently installs the fresh package and checks
 that the **installed executable** remains running during a startup smoke. It
 then attempts the installed UI journey through Tauri's documented W3C
 WebDriver route using the pinned `tauri-driver` and an official EdgeDriver
-matching the runner's Edge version. Previous attempts failed at WebDriver
-session creation with `DevToolsActivePort file doesn't exist`; the restored
+matching the runner's Evergreen WebView2 Runtime version. Previous attempts
+failed at WebDriver session creation with `DevToolsActivePort file doesn't exist`; the restored
 hosted route must still produce a valid receipt and pass on the exact workflow
 run before it counts as hosted UI success. Missing, malformed, or mismatched
 evidence keeps the report incomplete or failed.

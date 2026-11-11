@@ -176,28 +176,39 @@ jobs:
         timeout-minutes: 10
         run: cargo install --locked --version 2.1.0 tauri-driver
 
-      - name: Install matching Microsoft Edge WebDriver
+      - name: Install WebView2-matched Microsoft Edge WebDriver
         if: steps.installer-smoke.outcome == 'success'
         shell: pwsh
         run: |
+          $runtimeKeys = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          )
+          $runtimeVersions = @(
+            foreach ($key in $runtimeKeys) {
+              if (Test-Path -LiteralPath $key) {
+                $version = (Get-ItemProperty -LiteralPath $key -Name pv -ErrorAction Stop).pv
+                if ($version -and $version -ne '0.0.0.0') {
+                  Write-Output $version
+                }
+              }
+            }
+          ) | Select-Object -Unique
+          if (@($runtimeVersions).Count -ne 1 -or $runtimeVersions -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Expected one unambiguous Evergreen WebView2 Runtime version; found: $($runtimeVersions -join ', ')."
+          }
+          $runtimeVersion = [string]$runtimeVersions
           $edgeCandidates = @(
             (Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"),
             (Join-Path $env:ProgramFiles "Microsoft\Edge\Application\msedge.exe")
           )
           $edgePath = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $edgePath) {
-            throw "Microsoft Edge was not found on the Windows runner."
-          }
-
-          $edgeVersion = (Get-Item -LiteralPath $edgePath).VersionInfo.ProductVersion
-          if ($edgeVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
-            throw "Could not determine a full Microsoft Edge version: $edgeVersion"
-          }
-          $driverVersion = ($edgeVersion.Split('.')[0..2] -join '.')
+          $edgeVersion = if ($edgePath) { (Get-Item -LiteralPath $edgePath).VersionInfo.ProductVersion } else { 'not installed' }
+          Write-Host "Evergreen WebView2 Runtime: $runtimeVersion; Edge browser: $edgeVersion"
           $driverDirectory = Join-Path $env:RUNNER_TEMP "msedgedriver"
           $archivePath = Join-Path $env:RUNNER_TEMP "edgedriver.zip"
           New-Item -ItemType Directory -Path $driverDirectory -Force | Out-Null
-          $driverUrl = "https://msedgedriver.microsoft.com/$edgeVersion/edgedriver_win64.zip"
+          $driverUrl = "https://msedgedriver.microsoft.com/$runtimeVersion/edgedriver_win64.zip"
           Invoke-WebRequest -Uri $driverUrl -OutFile $archivePath
           Expand-Archive -LiteralPath $archivePath -DestinationPath $driverDirectory -Force
 
@@ -205,13 +216,19 @@ jobs:
           if (-not (Test-Path -LiteralPath $driverPath)) {
             throw "The official EdgeDriver archive did not contain msedgedriver.exe."
           }
-          $installedDriverVersion = (& $driverPath --version) -replace '^Microsoft Edge WebDriver ', ''
-          if (($installedDriverVersion.Split('.')[0..2] -join '.') -ne $driverVersion) {
-            throw "EdgeDriver $installedDriverVersion does not match Edge $edgeVersion."
+          $driverOutput = & $driverPath --version
+          if ($LASTEXITCODE -ne 0 -or $driverOutput -notmatch '^Microsoft Edge WebDriver (\d+\.\d+\.\d+\.\d+)') {
+            throw "Could not determine the installed EdgeDriver version: $driverOutput"
           }
+          $installedDriverVersion = $Matches[1]
+          if ($installedDriverVersion -ne $runtimeVersion) {
+            throw "EdgeDriver $installedDriverVersion does not match WebView2 Runtime $runtimeVersion."
+          }
+          Write-Host "Installed Microsoft Edge WebDriver: $installedDriverVersion"
           "$driverDirectory" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           @(
-            "Installed Edge: $edgeVersion"
+            "Installed Evergreen WebView2 Runtime: $runtimeVersion"
+            "Installed Edge browser: $edgeVersion"
             "Installed matching EdgeDriver: $installedDriverVersion"
           ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 
