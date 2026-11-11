@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Builder, By, Capabilities, until } from 'selenium-webdriver';
 import { projectRootFromModule, writeDesktopUiEvidence } from './desktop-ui-evidence.mjs';
+import {
+  appendSnapshot,
+  captureProcessSnapshot,
+  createDriverOutputCapture,
+  hashExecutable,
+} from './desktop-ui-diagnostics.mjs';
 
 const appBinaryPath = process.env.CASEFORGE_APP_BINARY;
 const installerPath = process.env.CASEFORGE_INSTALLER_PATH;
@@ -36,6 +43,54 @@ let tauriDriver;
 let tauriDriverExit;
 let tauriDriverError;
 let uiSmokeStatus = 'not run';
+let sessionStatus = 'not started';
+let executableSha256 = null;
+let sessionMonitor;
+let snapshotInFlight;
+let driverExitBeforeCleanup = null;
+let snapshotsTruncated = false;
+const snapshots = [];
+const driverOutput = createDriverOutputCapture();
+
+function recordProcessSnapshot() {
+  if (snapshotInFlight) return;
+  if (snapshots.length >= 32) {
+    snapshotsTruncated = true;
+    clearInterval(sessionMonitor);
+    return;
+  }
+  snapshotInFlight = captureProcessSnapshot(tauriDriver?.pid, appBinaryPath).then((snapshot) => {
+    appendSnapshot(snapshots, snapshot);
+    snapshotInFlight = undefined;
+  });
+}
+
+async function finishProcessSnapshot() {
+  if (snapshotInFlight) await snapshotInFlight;
+  recordProcessSnapshot();
+  if (snapshotInFlight) await snapshotInFlight;
+}
+
+async function writeSessionDiagnostics() {
+  const directory = join(projectRoot, 'artifacts', 'quality', 'desktop-ui-diagnostics');
+  await mkdir(directory, { recursive: true });
+  const report = {
+    schemaVersion: 1,
+    executableSha256,
+    sessionStatus,
+    driverExitBeforeCleanup,
+    driverExitAfterCleanup:
+      tauriDriverExit && Number.isInteger(tauriDriverExit.code) ? tauriDriverExit.code : null,
+    applicationExitCode: null,
+    driverOutput: driverOutput.result(),
+    processSnapshots: snapshots,
+    snapshotLimitReached: snapshotsTruncated,
+  };
+  await writeFile(join(directory, `${randomUUID()}.json`), `${JSON.stringify(report, null, 2)}\n`, {
+    flag: 'wx',
+  });
+  console.log('Sanitized WebDriver session diagnostics written to artifacts/quality.');
+}
 
 async function findButtonContaining(text) {
   const buttons = await driver.findElements(By.css('button'));
@@ -164,10 +219,13 @@ try {
     );
   }
 
+  executableSha256 = await hashExecutable(appBinaryPath);
   tauriDriver = spawn(tauriDriverPath, [], {
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
+  tauriDriver.stdout.on('data', (chunk) => driverOutput.append(chunk));
+  tauriDriver.stderr.on('data', (chunk) => driverOutput.append(chunk));
   tauriDriver.on('error', (error) => {
     tauriDriverError = error;
   });
@@ -180,10 +238,16 @@ try {
   const capabilities = new Capabilities();
   capabilities.setBrowserName('wry');
   capabilities.set('tauri:options', { application: resolve(appBinaryPath) });
+  sessionStatus = 'creating';
+  recordProcessSnapshot();
+  sessionMonitor = setInterval(recordProcessSnapshot, 2000);
   driver = await new Builder()
     .withCapabilities(capabilities)
     .usingServer(webDriverEndpoint)
     .build();
+  sessionStatus = 'created';
+  clearInterval(sessionMonitor);
+  await finishProcessSnapshot();
   await driver.manage().setTimeouts({ implicit: 0, pageLoad: 30_000, script: 10_000 });
   uiSmokeStatus = 'failure';
 
@@ -308,6 +372,12 @@ try {
   );
 } catch (error) {
   primaryError = error;
+  if (sessionStatus === 'creating') {
+    sessionStatus = 'failed';
+    driverOutput.append(Buffer.from(String(error)));
+    clearInterval(sessionMonitor);
+    await finishProcessSnapshot();
+  }
   if (driver && screenshotPath) {
     try {
       await writeFile(screenshotPath, Buffer.from(await driver.takeScreenshot(), 'base64'));
@@ -316,6 +386,9 @@ try {
     }
   }
 } finally {
+  clearInterval(sessionMonitor);
+  driverExitBeforeCleanup =
+    tauriDriverExit && Number.isInteger(tauriDriverExit.code) ? tauriDriverExit.code : null;
   if (driver) {
     try {
       await driver.quit();
@@ -327,6 +400,12 @@ try {
     stopTauriDriverTree();
   } catch (error) {
     cleanupError ??= error;
+  }
+  try {
+    await writeSessionDiagnostics();
+  } catch {
+    console.error('Could not write sanitized desktop UI session diagnostics.');
+    cleanupError ??= new Error('Could not write sanitized desktop UI session diagnostics.');
   }
   if (cleanupError) {
     if (primaryError) {

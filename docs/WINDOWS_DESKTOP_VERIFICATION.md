@@ -62,6 +62,18 @@ per-machine and per-user Evergreen Runtime registry keys, reports the runtime,
 Edge browser, and driver versions, and downloads the exact matching driver.
 Missing or conflicting runtime versions fail setup rather than guessing.
 
+The smoke writes bounded, test-only session diagnostics beneath the ignored
+`artifacts/quality/desktop-ui-diagnostics/` directory. They include the installed
+executable hash, session and driver-exit status, allowlisted driver-output
+events, and bounded snapshots of processes descended from the test driver.
+Snapshots report counts and whether debugging arguments, the
+`DevToolsActivePort` profile file, and a listener owned by the driver process
+tree were observed, not command lines, paths, or port numbers. An unobserved
+listener is unknown, not proof of absence. Application exit codes
+are not measured, and a missing or inaccessible process snapshot is marked
+unavailable. Diagnostics do not establish successful UI verification and do
+not change the hosted gate.
+
 When run successfully, the UI journey exercises synthetic Case 001, evidence
 search, claim feedback, report preview, and local Markdown generation. It
 checks the report Blob's filename and contents and inspects WebView Resource
