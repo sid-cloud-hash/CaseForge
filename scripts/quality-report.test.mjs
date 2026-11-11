@@ -221,6 +221,30 @@ function accessibilityScan() {
   return JSON.stringify({ state: 'overview', violations: [] });
 }
 
+async function waitForProcessTermination(pid, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return;
+      throw error;
+    }
+
+    if (process.platform === 'linux') {
+      try {
+        const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+        if (/^\d+ \(.*\) Z /.test(stat)) return;
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  throw new Error(`Timed-out child process ${pid} remained running.`);
+}
+
 function validQualityReportInput(overrides = {}) {
   const commands = [{ name: 'lint', command: 'npm run lint', status: 'passed', exitCode: 0 }];
   const tests = {
@@ -868,6 +892,12 @@ describe('runCommands', () => {
     });
   });
 
+  it('does not treat a still-running process as terminated', async () => {
+    await expect(waitForProcessTermination(process.pid, 50)).rejects.toThrow(
+      `Timed-out child process ${process.pid} remained running.`,
+    );
+  });
+
   it('terminates a timed-out child tree, records diagnostics, and continues later checks', async () => {
     const childScript = [
       "const { spawn } = require('node:child_process');",
@@ -919,7 +949,7 @@ describe('runCommands', () => {
       stderr: 'child is waiting\n',
     });
     expect(Number.isInteger(grandchildPid)).toBe(true);
-    expect(() => process.kill(grandchildPid, 0)).toThrow();
+    await waitForProcessTermination(grandchildPid);
     expect(results[1]).toMatchObject({
       name: 'later-check',
       status: 'passed',
