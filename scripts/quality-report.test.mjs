@@ -679,6 +679,15 @@ describe('desktop UI evidence', () => {
     const verified = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
     const report = buildQualityReport(
       validQualityReportInput({
+        commands: [
+          { name: 'lint', command: 'npm run lint', status: 'passed', exitCode: 0 },
+          {
+            name: 'desktop-ui',
+            command: 'node scripts/desktop-ui-smoke.mjs',
+            status: 'passed',
+            exitCode: 0,
+          },
+        ],
         installer: {
           status: 'available',
           filename: 'CaseForge-Setup-x64.exe',
@@ -695,6 +704,37 @@ describe('desktop UI evidence', () => {
 
     expect(report.desktop.hostedUiSmokeStatus).toBe('passed');
     expect(report.desktop.ownerUiEvidenceStatus).toBe('not supplied');
+  });
+
+  it('does not report hosted UI success when a valid receipt accompanies a failed command', async () => {
+    const fixture = await createDesktopUiEvidenceFixture({ mode: 'hosted' });
+    const verified = await verifyDesktopUiEvidence(fixture.evidencePath, fixture.expected);
+    const report = buildQualityReport(
+      validQualityReportInput({
+        commands: [
+          {
+            name: 'desktop-ui',
+            command: 'node scripts/desktop-ui-smoke.mjs',
+            status: 'failed',
+            exitCode: 1,
+          },
+        ],
+        installer: {
+          status: 'available',
+          filename: 'CaseForge-Setup-x64.exe',
+          bytes: 42,
+          sha256: fixture.installerSha256,
+          signatureStatus: 'NotSigned',
+          buildStatus: 'success',
+          startupSmokeStatus: 'passed',
+        },
+        desktopUiEvidence: verified,
+        hostedExecution: true,
+      }),
+    );
+
+    expect(report.desktop.hostedUiSmokeStatus).toBe('failed');
+    expect(report.status).toBe('failed');
   });
 });
 
@@ -1922,7 +1962,7 @@ describe('buildQualityReport', () => {
     expect(report.desktop.uiEvidence.artifact.installedExecutableSha256).toBe(
       fixture.evidence.artifact.installedExecutableSha256,
     );
-    expect(report.status).toBe('passed');
+    expect(report.status).toBe('incomplete');
   });
 
   it('does not let owner evidence override a failed hosted UI smoke', async () => {
@@ -2426,7 +2466,7 @@ describe('generateQualityReport', () => {
       stderr: 'TypeScript error TS2322',
     });
     expect(savedReport.commands).toHaveLength(
-      createQualityCommands(outputDirectory, 'win32').length,
+      createQualityCommands(outputDirectory, 'win32', {}).length,
     );
     expect(savedReport.status).toBe('failed');
     expect(await stat(result.jsonPath)).toBeDefined();

@@ -841,6 +841,12 @@ export function compareBaseline(current, baseline) {
 
 export function buildQualityReport(input) {
   const verifiedUiEvidence = isVerifiedDesktopUiEvidence(input.desktopUiEvidence);
+  const uiCommand = input.commands.find((check) => check.name === 'desktop-ui');
+  const hostedUiPassed =
+    input.hostedExecution &&
+    uiCommand?.status === 'passed' &&
+    verifiedUiEvidence &&
+    input.desktopUiEvidence.mode === 'hosted';
   const report = {
     schemaVersion: reportSchemaVersion,
     generatedAt: input.generatedAt,
@@ -864,15 +870,13 @@ export function buildQualityReport(input) {
       buildStatus: input.desktopBuildStatus,
       installerSmokeStatus: input.installerSmokeStatus ?? 'not performed in this workflow',
       startupSmokeStatus: input.startupSmokeStatus,
-      hostedUiSmokeStatus:
-        verifiedUiEvidence && input.desktopUiEvidence.mode === 'hosted'
-          ? 'passed'
-          : input.hostedExecution &&
-              input.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed'
-            ? 'failed'
-            : input.hostedExecution && input.desktopUiEvidence?.status === 'invalid'
-              ? 'invalid evidence'
-              : 'not run',
+      hostedUiSmokeStatus: hostedUiPassed
+        ? 'passed'
+        : input.hostedExecution && uiCommand?.status === 'failed'
+          ? 'failed'
+          : input.hostedExecution && input.desktopUiEvidence?.status === 'invalid'
+            ? 'invalid evidence'
+            : 'not run',
       ownerUiEvidenceStatus:
         verifiedUiEvidence && input.desktopUiEvidence.mode === 'owner'
           ? 'owner-run evidence passed for identical binary'
@@ -927,13 +931,11 @@ export function buildQualityReport(input) {
       { check: 'Owner visual review of installed Windows application', status: 'not verified' },
       {
         check: 'Hosted installed WebView2 UI smoke via Tauri W3C WebDriver',
-        status:
-          verifiedUiEvidence && input.desktopUiEvidence.mode === 'hosted'
-            ? 'passed'
-            : input.hostedExecution &&
-                input.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed'
-              ? 'failed'
-              : 'not run',
+        status: hostedUiPassed
+          ? 'passed'
+          : input.hostedExecution && uiCommand?.status === 'failed'
+            ? 'failed'
+            : 'not run',
       },
       {
         check: 'Owner-run installed UI evidence for identical installer and executable',
@@ -976,7 +978,7 @@ export function buildQualityReport(input) {
   );
   const installedUiEvidenceIncomplete =
     report.desktop.installer.status === 'available' &&
-    report.desktop.uiEvidence.status !== 'verified';
+    (input.hostedExecution ? !hostedUiPassed : report.desktop.uiEvidence.status !== 'verified');
   const incompleteEvidence =
     report.accessibility.status !== 'available' ||
     commandUnavailable ||
