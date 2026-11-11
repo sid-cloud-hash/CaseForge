@@ -99,6 +99,26 @@ establish that the operating system is disconnected.
   product-owner trust decision or a claim that the installer is signed by a
   verified publisher.
 
+## Owner-reported verification of run 43025801865
+
+The owner reported successfully installing and starting CaseForge, viewing the
+overview, opening Case 001, searching evidence, completing the claim audit,
+viewing feedback and report preview, exporting Markdown, and inspecting the
+exported file in Notepad. The owner also reported using the application with
+the network disconnected after installation.
+
+The reported artifact is `CaseForge-Setup-x64.exe` from
+[run 43025801865](https://github.com/sid-cloud-hash/CaseForge/actions/runs/43025801865),
+1,946,034 bytes, SHA-256
+`78f1f7ba0ed88faa519efd976264c598aa8e38cb61af5a403d74cac6082cde7c`,
+with Authenticode status `NotSigned`. This is an owner report, not hosted UI
+automation or cryptographic attestation. Windows and WebView2 version details
+were not supplied. The specific disconnected actions were not recorded, so the
+full offline journey and export remain unverified. It does not establish
+keyboard-only, screen-reader, mobile, privacy/network, or independent
+practitioner review. It applies only to this installer; a newly built installer
+must be checked separately. No release approval is implied.
+
 ## Owner manual checklist
 
 Use a test machine and a fresh installer artifact from the exact workflow run
