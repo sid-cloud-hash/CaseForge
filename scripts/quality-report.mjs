@@ -32,11 +32,6 @@ export function createQualityCommands(
 ) {
   const vitestReport = join(outputDirectory, 'vitest-report.json');
   const playwrightReport = join(outputDirectory, 'playwright-report.json');
-  const browserInstallArgs =
-    platform === 'linux'
-      ? ['playwright', 'install', '--with-deps', 'chromium']
-      : ['playwright', 'install', 'chromium'];
-
   const commands = [
     command('install', 'npm ci --include=dev', ['ci', '--include=dev'], {
       timeoutMs: 15 * 60 * 1000,
@@ -53,16 +48,24 @@ export function createQualityCommands(
     ]),
     command(
       'browser-install',
-      platform === 'linux'
-        ? 'npx playwright install --with-deps chromium'
-        : 'npx playwright install chromium',
-      browserInstallArgs,
+      'npx playwright install chromium',
+      ['playwright', 'install', 'chromium'],
       {
         executable: 'npx',
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0' },
         timeoutMs: 15 * 60 * 1000,
       },
     ),
+    ...(platform === 'linux'
+      ? [
+          command(
+            'browser-preflight',
+            'node scripts/linux-browser-preflight.mjs',
+            ['scripts/linux-browser-preflight.mjs'],
+            { executable: 'node', timeoutMs: 60_000 },
+          ),
+        ]
+      : []),
     command('e2e', 'npm run test:e2e', ['run', 'test:e2e', '--', '--reporter=json'], {
       env: {
         PLAYWRIGHT_JSON_OUTPUT_NAME: playwrightReport,

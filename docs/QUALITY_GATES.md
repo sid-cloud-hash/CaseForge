@@ -48,6 +48,13 @@ diagnostics, and does not prevent later checks from running. An absent
 installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
 
+On Linux, the quality runner installs the pinned Playwright Chromium without
+apt, then separately checks the installed headless shell's shared libraries
+with `ldd` and launches it against a local page. Missing libraries, an absent
+executable, or launch failure fail the preflight; E2E tests remain required.
+This assumes the runner supplies native libraries and does not install extra
+international fonts. The Windows installation command remains unchanged.
+
 The Windows installer workflow silently installs the fresh package and checks
 that the **installed executable** remains running during a startup smoke.
 It does not perform the installed UI journey: hosted attempts failed at

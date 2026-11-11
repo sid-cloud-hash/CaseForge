@@ -434,7 +434,19 @@ describe('createQualityCommands', () => {
       PLAYWRIGHT_JSON_OUTPUT_NAME: join(outputDirectory, 'playwright-report.json'),
       CASEFORGE_QUALITY_OUTPUT_DIRECTORY: outputDirectory,
     });
-    expect(browserInstall.args).toEqual(['playwright', 'install', '--with-deps', 'chromium']);
+    expect(browserInstall.args).toEqual(['playwright', 'install', 'chromium']);
+    expect(linuxCommands.find((entry) => entry.name === 'browser-preflight')).toMatchObject({
+      executable: 'node',
+      args: ['scripts/linux-browser-preflight.mjs'],
+    });
+    expect(linuxCommands.findIndex((entry) => entry.name === 'browser-preflight')).toBeLessThan(
+      linuxCommands.findIndex((entry) => entry.name === 'e2e'),
+    );
+    expect(
+      createQualityCommands(outputDirectory, 'win32').some(
+        (entry) => entry.name === 'browser-preflight',
+      ),
+    ).toBe(false);
     expect(
       createQualityCommands(outputDirectory, 'win32').find(
         (entry) => entry.name === 'browser-install',
@@ -461,6 +473,19 @@ describe('createQualityCommands', () => {
     ).toBe(true);
     expect(unitCommand.timeoutMs).toBeGreaterThan(0);
   });
+
+  it.each(['browser-install', 'browser-preflight'])(
+    'keeps a failed %s non-passing even when E2E evidence passes',
+    (name) => {
+      const input = validQualityReportInput();
+      input.tests.e2e = parsePlaywrightReport(passingNativePlaywrightReport());
+      input.commands.push({ name, command: name, status: 'failed', exitCode: 1 });
+      const report = buildQualityReport(input);
+      expect(report.tests.e2e.status).toBe('passed');
+      expect(report.automationStatus).toBe('failed');
+      expect(report.status).toBe('failed');
+    },
+  );
 });
 
 describe('desktop UI evidence', () => {
