@@ -1057,7 +1057,7 @@ describe('runCommands', () => {
       "if (process.send) process.send('ready'); setInterval(() => {}, 1000);";
     const childScript = [
       "const { spawn } = require('node:child_process');",
-      `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });`,
+      `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], { stdio: ['ignore', process.stdout, process.stderr, 'ipc'] });`,
       "child.once('error', (error) => {",
       "  console.error('grandchild-error=' + error.message);",
       '  process.exit(3);',
