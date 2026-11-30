@@ -139,17 +139,19 @@ export async function runCommands(commands, runner) {
 
     const exitCode = Number.isInteger(execution.exitCode) ? execution.exitCode : null;
     const timedOut = execution.timedOut === true;
+    const orphanedProcessTree = execution.orphanedProcessTree === true;
     const unavailable = exitCode === null && execution.errorCode === 'ENOENT';
     results.push({
       name: entry.name,
       command: entry.label,
-      status: timedOut
-        ? 'failed'
-        : exitCode === 0
-          ? 'passed'
-          : unavailable
-            ? 'unavailable'
-            : 'failed',
+      status:
+        timedOut || orphanedProcessTree
+          ? 'failed'
+          : exitCode === 0
+            ? 'passed'
+            : unavailable
+              ? 'unavailable'
+              : 'failed',
       exitCode,
       durationMs: Number.isFinite(execution.durationMs)
         ? execution.durationMs
@@ -162,6 +164,14 @@ export async function runCommands(commands, runner) {
         ? {
             timedOut: true,
             timeoutMs: execution.timeoutMs ?? entry.timeoutMs ?? defaultCommandTimeoutMs,
+            ...(execution.terminationError ? { terminationError: execution.terminationError } : {}),
+          }
+        : {}),
+      ...(orphanedProcessTree
+        ? {
+            orphanedProcessTree: true,
+            ...(execution.cleanupAttempted === true ? { cleanupAttempted: true } : {}),
+            ...(execution.cleanupVerified === true ? { cleanupVerified: true } : {}),
             ...(execution.terminationError ? { terminationError: execution.terminationError } : {}),
           }
         : {}),
@@ -1098,7 +1108,7 @@ function commandDetails(report) {
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;');
       return [
-        `<details><summary>${escapeMarkdown(check.command)} — ${check.status}${check.timedOut ? ` (timed out after ${check.timeoutMs} ms)` : ''} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
+        `<details><summary>${escapeMarkdown(check.command)} — ${check.status}${check.timedOut ? ` (timed out after ${check.timeoutMs} ms)` : ''}${check.orphanedProcessTree ? ' (orphaned descendants detected)' : ''} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
         '',
         safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
         '',
@@ -1393,7 +1403,7 @@ function windowsTreeProbeCommand(rootPid) {
   return `
 $ErrorActionPreference = 'Stop'
 $rootPid = ${rootPid}
-$snapshot = @(Get-CimInstance Win32_Process)
+$snapshot = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CreationDate)
 $processTree = [System.Collections.Generic.HashSet[int]]::new()
 [void]$processTree.Add($rootPid)
 do {
@@ -1408,15 +1418,97 @@ do {
   }
 } while ($addedProcess)
 
-$descendantIds = @($processTree | Where-Object { $_ -ne $rootPid } | Sort-Object -Unique)
-if ($descendantIds.Count -gt 0) {
-  [Console]::Out.Write(($descendantIds -join ','))
+$descendants = @(
+  foreach ($process in $snapshot) {
+    $processId = [int]$process.ProcessId
+    if ($processId -eq $rootPid) { continue }
+    if (-not $processTree.Contains($processId)) { continue }
+
+    $creationTime = $null
+    if ($process.CreationDate) {
+      $creationTime = ([System.Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)).ToUniversalTime().ToString('o')
+    }
+
+    [PSCustomObject]@{
+      pid = $processId
+      parentPid = [int]$process.ParentProcessId
+      creationTime = $creationTime
+    }
+  }
+)
+
+if ($descendants.Count -eq 0) {
+  [Console]::Out.Write('[]')
+} else {
+  [Console]::Out.Write(($descendants | ConvertTo-Json -Compress))
 }
 `;
 }
 
-async function probeWindowsDescendantProcessIds(rootPid) {
-  const probeCommand = windowsTreeProbeCommand(rootPid);
+function windowsProcessIdentityProbeCommand(pid) {
+  return `
+$ErrorActionPreference = 'Stop'
+$process = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" | Select-Object -First 1 ProcessId, ParentProcessId, CreationDate
+if ($null -eq $process) {
+  [Console]::Out.Write('')
+  exit 0
+}
+
+$creationTime = $null
+if ($process.CreationDate) {
+  $creationTime = ([System.Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)).ToUniversalTime().ToString('o')
+}
+
+[Console]::Out.Write(([PSCustomObject]@{
+  pid = [int]$process.ProcessId
+  parentPid = [int]$process.ParentProcessId
+  creationTime = $creationTime
+} | ConvertTo-Json -Compress))
+`;
+}
+
+function parseWindowsProcessIdentity(rawIdentity) {
+  if (!rawIdentity || typeof rawIdentity !== 'object') {
+    throw new Error('Windows process probe returned a non-object identity.');
+  }
+
+  const pid = Number(rawIdentity.pid);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new Error('Windows process probe returned an invalid pid.');
+  }
+  const parentPid = Number(rawIdentity.parentPid);
+  const creationTime =
+    typeof rawIdentity.creationTime === 'string' && rawIdentity.creationTime.trim()
+      ? rawIdentity.creationTime
+      : null;
+  return {
+    pid,
+    parentPid: Number.isInteger(parentPid) && parentPid >= 0 ? parentPid : null,
+    creationTime,
+  };
+}
+
+function windowsProcessIdentityKey(identity) {
+  return `${identity.pid}:${identity.creationTime ?? 'unknown'}`;
+}
+
+function parseWindowsProcessProbeOutput(output, label) {
+  const trimmed = (output ?? '').trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    throw new Error(`${label} returned invalid JSON: ${errorText(error)}`, { cause: error });
+  }
+  const records = Array.isArray(parsed) ? parsed : [parsed];
+  return records.map((record) => parseWindowsProcessIdentity(record));
+}
+
+async function runWindowsPowerShellCommand(command, label) {
   const executables = ['pwsh', 'powershell.exe'];
   const diagnostics = [];
   for (const executable of executables) {
@@ -1427,18 +1519,101 @@ async function probeWindowsDescendantProcessIds(rootPid) {
       '-ExecutionPolicy',
       'Bypass',
       '-Command',
-      probeCommand,
+      command,
     ]);
     if (result.exitCode === 0) {
-      return (result.stdout ?? '')
-        .split(',')
-        .map((value) => Number(value.trim()))
-        .filter((value) => Number.isInteger(value) && value > 0);
+      return result.stdout ?? '';
     }
-    diagnostics.push(formatTerminationCommandResult(`${executable} descendant probe`, result));
+    diagnostics.push(formatTerminationCommandResult(`${executable} ${label}`, result));
   }
 
   throw new Error(diagnostics.join(' '));
+}
+
+async function probeWindowsDescendantProcesses(rootPid) {
+  const probeOutput = await runWindowsPowerShellCommand(
+    windowsTreeProbeCommand(rootPid),
+    'descendant probe',
+  );
+  return parseWindowsProcessProbeOutput(probeOutput, 'Windows descendant probe');
+}
+
+async function probeWindowsProcessIdentity(pid) {
+  const probeOutput = await runWindowsPowerShellCommand(
+    windowsProcessIdentityProbeCommand(pid),
+    `identity probe for pid ${pid}`,
+  );
+  const identities = parseWindowsProcessProbeOutput(probeOutput, `Windows pid ${pid} probe`);
+  return identities[0] ?? null;
+}
+
+async function isWindowsProcessIdentityAlive(identity) {
+  const observedIdentity = await probeWindowsProcessIdentity(identity.pid);
+  if (!observedIdentity) {
+    return false;
+  }
+  if (identity.creationTime && observedIdentity.creationTime !== identity.creationTime) {
+    return false;
+  }
+  return true;
+}
+
+async function collectAliveWindowsProcessIdentities(identities) {
+  const alive = [];
+  for (const identity of identities) {
+    if (await isWindowsProcessIdentityAlive(identity)) {
+      alive.push(identity);
+    }
+  }
+  return alive;
+}
+
+async function terminateWindowsDescendantProcesses(descendants) {
+  let cleanupAttempted = false;
+  let cleanupVerified = false;
+  const diagnostics = [];
+
+  for (const descendant of descendants) {
+    if (!(await isWindowsProcessIdentityAlive(descendant))) {
+      continue;
+    }
+    cleanupAttempted = true;
+    const result = await runTerminationCommand('taskkill.exe', [
+      '/PID',
+      String(descendant.pid),
+      '/T',
+      '/F',
+    ]);
+    if (result.exitCode !== 0) {
+      diagnostics.push(
+        formatTerminationCommandResult(`taskkill.exe /PID ${descendant.pid} /T /F`, result),
+      );
+    }
+  }
+
+  const deadline = Date.now() + processTreeTerminationTimeoutMs;
+  let remaining = await collectAliveWindowsProcessIdentities(descendants);
+  while (remaining.length > 0 && Date.now() < deadline) {
+    await new Promise((resolveDelay) =>
+      setTimeout(resolveDelay, windowsProcessTreeVerificationIntervalMs),
+    );
+    remaining = await collectAliveWindowsProcessIdentities(descendants);
+  }
+
+  if (remaining.length === 0) {
+    cleanupVerified = true;
+  } else {
+    diagnostics.push(
+      `Identity-verified descendant processes remained alive after cleanup: ${remaining.map((identity) => windowsProcessIdentityKey(identity)).join(', ')}`,
+    );
+  }
+
+  return {
+    cleanupAttempted,
+    cleanupVerified,
+    remaining,
+    diagnostic: diagnostics.join(' '),
+  };
 }
 
 async function terminateWindowsProcessTree(rootPid) {
@@ -1518,12 +1693,34 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
       let stdout = '';
       let stderr = '';
       let timedOut = false;
+      let orphanedProcessTree = false;
       let terminationError = null;
+      let cleanupAttempted = false;
+      let cleanupVerified = false;
       let termination;
       let cleanupDeadline;
       let childClosed = false;
       let childExitCode = null;
       let settled = false;
+      const rootPid = Number.isInteger(child.pid) ? child.pid : null;
+      const trackedWindowsDescendants = new Map();
+      let windowsExitSnapshot = Promise.resolve();
+      const appendProcessTreeDiagnostic = (message) => {
+        if (!message) {
+          return;
+        }
+        stderr += `\nProcess-tree termination diagnostic: ${message}`;
+      };
+      const trackWindowsDescendants = async () => {
+        if (platform !== 'win32' || !Number.isInteger(rootPid)) {
+          return [];
+        }
+        const descendants = await probeWindowsDescendantProcesses(rootPid);
+        descendants.forEach((descendant) => {
+          trackedWindowsDescendants.set(windowsProcessIdentityKey(descendant), descendant);
+        });
+        return descendants;
+      };
       const finish = (exitCode) => {
         if (settled) return;
         settled = true;
@@ -1542,7 +1739,17 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
                 errorCode: 'ETIMEDOUT',
                 ...(terminationError ? { terminationError } : {}),
               }
-            : {}),
+            : orphanedProcessTree
+              ? {
+                  orphanedProcessTree: true,
+                  error:
+                    'Command exited before the process tree completed; descendant cleanup was required.',
+                  errorCode: 'EORPHANED',
+                  cleanupAttempted,
+                  cleanupVerified,
+                  ...(terminationError ? { terminationError } : {}),
+                }
+              : {}),
         });
       };
       const timeout = setTimeout(() => {
@@ -1557,7 +1764,7 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
           child.stdout?.destroy();
           child.stderr?.destroy();
           if (terminationError) {
-            stderr += `\nProcess-tree termination diagnostic: ${terminationError}`;
+            appendProcessTreeDiagnostic(terminationError);
           }
           finish(Number.isInteger(childExitCode) ? childExitCode : child.exitCode);
         }, processTreeTerminationTimeoutMs + processTreeCloseGraceMs);
@@ -1566,17 +1773,28 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
           .then((error) => {
             terminationError = error;
             if (error) {
-              stderr += `\nProcess-tree termination diagnostic: ${error}`;
+              appendProcessTreeDiagnostic(error);
             }
           })
           .catch((error) => {
             terminationError = errorText(error);
-            stderr += `\nProcess-tree termination diagnostic: ${terminationError}`;
+            appendProcessTreeDiagnostic(terminationError);
           })
           .finally(() => {
             if (childClosed) finish(childExitCode);
           });
       }, timeoutMs);
+
+      if (platform === 'win32' && Number.isInteger(rootPid)) {
+        child.once('exit', (exitCode) => {
+          childExitCode = Number.isInteger(exitCode) ? exitCode : childExitCode;
+          windowsExitSnapshot = trackWindowsDescendants().catch((error) => {
+            appendProcessTreeDiagnostic(
+              `Could not snapshot Windows descendants at process exit: ${errorText(error)}`,
+            );
+          });
+        });
+      }
 
       child.stdout?.setEncoding('utf8').on('data', (chunk) => {
         stdout += chunk;
@@ -1605,33 +1823,50 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
         clearTimeout(timeout);
         childClosed = true;
         childExitCode = exitCode;
-        if (!timedOut && platform === 'win32' && exitCode === 0 && Number.isInteger(child.pid)) {
+        if (!timedOut && platform === 'win32' && exitCode === 0 && Number.isInteger(rootPid)) {
           termination = Promise.resolve()
-            .then(() => probeWindowsDescendantProcessIds(child.pid))
-            .then((descendantIds) => {
-              if (descendantIds.length === 0) {
+            .then(() => windowsExitSnapshot)
+            .then(() => trackWindowsDescendants())
+            .then(async () => {
+              if (trackedWindowsDescendants.size === 0) {
                 return;
               }
 
-              timedOut = true;
-              const descendantDiagnostic = `Command root exited before timeout but left descendant processes running: ${descendantIds.join(', ')}`;
-              terminationError = descendantDiagnostic;
-              stderr += `\nProcess-tree termination diagnostic: ${descendantDiagnostic}`;
+              const aliveDescendants = await collectAliveWindowsProcessIdentities([
+                ...trackedWindowsDescendants.values(),
+              ]);
+              if (aliveDescendants.length === 0) {
+                return;
+              }
 
-              return terminateProcessTree(child, platform).then((error) => {
-                if (!error) {
-                  return;
-                }
-                const cleanupDiagnostic = `${descendantDiagnostic}. ${error}`;
+              orphanedProcessTree = true;
+              const descendantDiagnostic = `Command root exited before process-tree completion but left live descendants running: ${aliveDescendants.map((identity) => windowsProcessIdentityKey(identity)).join(', ')}`;
+              terminationError = descendantDiagnostic;
+              appendProcessTreeDiagnostic(descendantDiagnostic);
+
+              const cleanupResult = await terminateWindowsDescendantProcesses(aliveDescendants);
+              cleanupAttempted = cleanupResult.cleanupAttempted;
+              cleanupVerified = cleanupResult.cleanupVerified;
+
+              if (!cleanupResult.cleanupVerified) {
+                const cleanupDiagnostic = cleanupResult.diagnostic
+                  ? `${descendantDiagnostic}. ${cleanupResult.diagnostic}`
+                  : `${descendantDiagnostic}. Descendant cleanup could not be verified.`;
                 terminationError = cleanupDiagnostic;
-                stderr += `\nProcess-tree termination diagnostic: ${error}`;
-              });
+                if (cleanupResult.diagnostic) {
+                  appendProcessTreeDiagnostic(cleanupResult.diagnostic);
+                } else {
+                  appendProcessTreeDiagnostic('Descendant cleanup could not be verified.');
+                }
+              } else if (cleanupResult.diagnostic) {
+                appendProcessTreeDiagnostic(cleanupResult.diagnostic);
+              }
             })
             .catch((error) => {
-              timedOut = true;
               const probeDiagnostic = `Could not verify Windows descendant cleanup after process exit: ${errorText(error)}`;
+              orphanedProcessTree = true;
               terminationError = probeDiagnostic;
-              stderr += `\nProcess-tree termination diagnostic: ${probeDiagnostic}`;
+              appendProcessTreeDiagnostic(probeDiagnostic);
             });
         }
 

@@ -68,9 +68,11 @@ attestation. If a gate requires independently executed hosted UI automation, a
 valid owner receipt does not satisfy that requirement.
 Microsoft's WebView2-specific guidance requires the Edge WebDriver used for
 the optional local smoke to match the WebView2 Runtime used by the app.
-Timeout cleanup in the quality runner now includes a Windows process-tree
-snapshot fallback so descendants can still be terminated when the original
-command process exits before timeout handling begins.
+Windows command cleanup in the quality runner now records descendant process
+identities (PID + creation time) from process-exit snapshots and verifies
+cleanup against those identities. A root command that exits with code 0 but
+leaves live descendants is reported as `EORPHANED` (not a clean pass), and
+cleanup is bounded and verified before completion.
 
 The smoke writes bounded, test-only session diagnostics beneath the ignored
 `artifacts/quality/desktop-ui-diagnostics/` directory. They include the installed

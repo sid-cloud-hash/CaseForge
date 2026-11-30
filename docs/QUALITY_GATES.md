@@ -22,6 +22,8 @@ Run the checks that actually exist in the repository:
 
 - `npm run quality:report` for the unified JSON/Markdown evaluation; its
   nonzero exit means a required check failed or evidence was incomplete.
+  Commands that exit with code 0 but leave live descendant processes are
+  reported as failed (`EORPHANED`) after bounded, identity-verified cleanup.
 - The Windows installer workflow uses `npm run quality:report -- --automation-only`
   for its automated CI check. This selects only the automated-check exit status;
   the report still records the full evaluation and blocked release readiness.

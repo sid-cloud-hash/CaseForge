@@ -282,6 +282,87 @@ async function waitForProcessTermination(pid, timeoutMs = 3000) {
   throw new Error(`Timed-out child process ${pid} remained running.`);
 }
 
+async function readProcessIdentity(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return null;
+  }
+
+  if (process.platform === 'linux') {
+    try {
+      const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+      const commEnd = stat.lastIndexOf(') ');
+      if (commEnd === -1) return null;
+      const fieldsAfterComm = stat
+        .slice(commEnd + 2)
+        .trim()
+        .split(/\s+/);
+      const startTicks = fieldsAfterComm[19];
+      return typeof startTicks === 'string' && startTicks.length > 0
+        ? { pid, token: `linux:${startTicks}` }
+        : null;
+    } catch (error) {
+      if (['ENOENT', 'ESRCH'].includes(error.code)) return null;
+      throw error;
+    }
+  }
+
+  if (process.platform === 'win32') {
+    const command = [
+      '$ErrorActionPreference = "Stop"',
+      `$process = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" | Select-Object -First 1 ProcessId, CreationDate`,
+      'if ($null -eq $process) { [Console]::Out.Write(""); exit 0 }',
+      '$creationTime = $null',
+      'if ($process.CreationDate) {',
+      '$creationTime = ([System.Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)).ToUniversalTime().ToString("o")',
+      '}',
+      '[Console]::Out.Write(([PSCustomObject]@{ pid = [int]$process.ProcessId; creationTime = $creationTime } | ConvertTo-Json -Compress))',
+    ].join('; ');
+    const executables = ['pwsh', 'powershell.exe'];
+    for (const executable of executables) {
+      try {
+        const output = execFileSync(
+          executable,
+          [
+            '-NoLogo',
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-Command',
+            command,
+          ],
+          { encoding: 'utf8' },
+        ).trim();
+        if (!output) return null;
+        const parsed = JSON.parse(output);
+        if (!Number.isInteger(parsed.pid) || parsed.pid <= 0) return null;
+        if (typeof parsed.creationTime !== 'string' || !parsed.creationTime.trim()) return null;
+        return { pid: parsed.pid, token: `win32:${parsed.creationTime}` };
+      } catch (error) {
+        if (error?.code === 'ENOENT') {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return null;
+  }
+
+  try {
+    process.kill(pid, 0);
+    return { pid, token: `pid:${pid}` };
+  } catch (error) {
+    if (error.code === 'ESRCH') return null;
+    throw error;
+  }
+}
+
+function processIdentityMatches(expected, observed) {
+  return Boolean(
+    expected && observed && expected.pid === observed.pid && expected.token === observed.token,
+  );
+}
+
 function validQualityReportInput(overrides = {}) {
   const commands = [{ name: 'lint', command: 'npm run lint', status: 'passed', exitCode: 0 }];
   const tests = {
@@ -987,6 +1068,33 @@ describe('runCommands', () => {
     });
   });
 
+  it('marks orphaned-process cleanup diagnostics as failures even when the root exits with code 0', async () => {
+    const [result] = await runCommands(
+      [{ name: 'tree-check', label: 'tree check', executable: 'node', args: [], env: {} }],
+      async () => ({
+        exitCode: 0,
+        stdout: 'root exited',
+        stderr: '',
+        orphanedProcessTree: true,
+        errorCode: 'EORPHANED',
+        error: 'Command exited before the process tree completed; descendant cleanup was required.',
+        cleanupAttempted: true,
+        cleanupVerified: true,
+        terminationError:
+          'Command root exited before process-tree completion but left live descendants running: 4242:2026-11-30T00:00:00.000Z',
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      exitCode: 0,
+      orphanedProcessTree: true,
+      cleanupAttempted: true,
+      cleanupVerified: true,
+      errorCode: 'EORPHANED',
+    });
+  });
+
   it('does not treat a still-running process as terminated', async () => {
     await expect(waitForProcessTermination(process.pid, 50)).rejects.toThrow(
       `Timed-out child process ${process.pid} remained running.`,
@@ -1053,8 +1161,17 @@ describe('runCommands', () => {
   }, 10_000);
 
   it('cleans up descendants holding inherited pipes after the root exits', async () => {
-    const grandchildScript =
-      "if (process.send) process.send('ready'); setInterval(() => {}, 1000);";
+    const markerDirectory = await createTemporaryDirectory();
+    const markerPath = join(markerDirectory, 'descendant-lifecycle.log');
+    const grandchildScript = [
+      "const { appendFileSync } = require('node:fs');",
+      `const markerPath = ${JSON.stringify(markerPath)};`,
+      "const mark = (value) => { try { appendFileSync(markerPath, value + '\\n'); } catch {} };",
+      "mark('started');",
+      "if (process.send) process.send('ready');",
+      "process.on('disconnect', () => { mark('disconnected'); });",
+      "setInterval(() => { mark('alive'); }, 250);",
+    ].join(' ');
     const childScript = [
       "const { spawn } = require('node:child_process');",
       `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], { stdio: ['ignore', process.stdout, process.stderr, 'ipc'] });`,
@@ -1102,11 +1219,30 @@ describe('runCommands', () => {
           : { exitCode: 0, stdout: 'continued', stderr: '' },
     );
     const grandchildPid = Number(results[0].stdout.match(/grandchild=(\d+)/)?.[1]);
+    const grandchildIdentity = Number.isInteger(grandchildPid)
+      ? await readProcessIdentity(grandchildPid)
+      : null;
+    const descendantLifecycle = await readFile(markerPath, 'utf8').catch(() => '');
+    const expectedPrimaryFailure =
+      process.platform === 'win32'
+        ? {
+            status: 'failed',
+            orphanedProcessTree: true,
+            errorCode: 'EORPHANED',
+          }
+        : {
+            status: 'failed',
+            timedOut: true,
+            timeoutMs: 250,
+            errorCode: 'ETIMEDOUT',
+          };
     const cleanupErrors = [];
     const failureDiagnostic = JSON.stringify(
       {
         result: results[0],
         grandchildPid,
+        grandchildIdentity,
+        descendantLifecycle,
         hasGrandchildPid: Number.isInteger(grandchildPid),
         laterCheck: results[1],
       },
@@ -1115,13 +1251,9 @@ describe('runCommands', () => {
     );
 
     try {
-      expect(results[0], failureDiagnostic).toMatchObject({
-        status: 'failed',
-        timedOut: true,
-        timeoutMs: 250,
-        errorCode: 'ETIMEDOUT',
-      });
+      expect(results[0], failureDiagnostic).toMatchObject(expectedPrimaryFailure);
       expect(Number.isInteger(grandchildPid), failureDiagnostic).toBe(true);
+      expect(descendantLifecycle, failureDiagnostic).toContain('disconnected');
       await waitForProcessTermination(grandchildPid);
       expect(results[1], failureDiagnostic).toMatchObject({
         status: 'passed',
@@ -1129,10 +1261,18 @@ describe('runCommands', () => {
       });
     } finally {
       if (Number.isInteger(grandchildPid)) {
-        try {
-          process.kill(grandchildPid, 'SIGKILL');
-        } catch (error) {
-          if (error.code !== 'ESRCH') cleanupErrors.push(error);
+        const observedIdentity = await readProcessIdentity(grandchildPid);
+        const canSafelyTerminate =
+          grandchildIdentity === null
+            ? observedIdentity !== null
+            : processIdentityMatches(grandchildIdentity, observedIdentity);
+
+        if (canSafelyTerminate) {
+          try {
+            process.kill(grandchildPid, 'SIGKILL');
+          } catch (error) {
+            if (error.code !== 'ESRCH') cleanupErrors.push(error);
+          }
         }
       }
     }
