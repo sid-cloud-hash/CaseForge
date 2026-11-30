@@ -273,7 +273,7 @@ async function waitForProcessTermination(pid, timeoutMs = 3000) {
         const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
         if (/^\d+ \(.*\) Z /.test(stat)) return;
       } catch (error) {
-        if (error.code === 'ENOENT') return;
+        if (['ENOENT', 'ESRCH'].includes(error.code)) return;
         throw error;
       }
     }
