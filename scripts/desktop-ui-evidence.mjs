@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 export const desktopUiEvidenceSchemaVersion = 1;
 export const desktopUiChecks = Object.freeze([
@@ -43,6 +43,19 @@ function hasExactKeys(value, expectedKeys) {
 
 function gitOutput(root, args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+}
+
+export function isPathWithinDirectory(targetPath, directoryPath) {
+  if (!targetPath || !directoryPath) return false;
+  const resolvedTarget = resolve(targetPath);
+  const resolvedDirectory = resolve(directoryPath);
+  const relativePath = relative(resolvedDirectory, resolvedTarget);
+  return (
+    relativePath !== '' &&
+    relativePath !== '..' &&
+    !relativePath.startsWith(`..${sep}`) &&
+    !isAbsolute(relativePath)
+  );
 }
 
 export function getApplicationSourceTreeSha256(root) {

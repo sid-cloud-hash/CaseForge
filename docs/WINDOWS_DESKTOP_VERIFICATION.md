@@ -24,6 +24,8 @@ application. The packaged app does not ship a WebDriver plugin, debugging
 port, or additional permission, and the test does not use a separate CDP
 client. For a manual owner run, install the app and compatible drivers, then set
 `CASEFORGE_APP_BINARY` to the installed executable,
+`CASEFORGE_INSTALL_DIRECTORY` to the directory where that exact installer was
+freshly installed,
 `CASEFORGE_INSTALLER_PATH` to the exact installer, and `TAURI_DRIVER_PATH` to
 `tauri-driver`. Ensure `msedgedriver` is on `PATH`. Supply
 `CASEFORGE_INSTALLER_SOURCE_COMMIT` and
@@ -35,6 +37,10 @@ current checkout can be printed with:
 ```powershell
 node --input-type=module -e "import('./scripts/desktop-ui-evidence.mjs').then((module) => console.log(module.getApplicationSourceTreeSha256(process.cwd())))"
 ```
+
+The smoke rejects an executable outside the supplied installation directory.
+The hosted installer workflow also refuses a pre-existing install target and
+records the installed executable SHA-256 with the installer artifact metadata.
 
 The report's desktop UI command writes a versioned JSON receipt only after
 every UI assertion and process cleanup succeeds. It records no local filesystem

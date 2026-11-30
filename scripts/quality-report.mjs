@@ -13,6 +13,8 @@ import {
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const reportSchemaVersion = 1;
 const defaultCommandTimeoutMs = 5 * 60 * 1000;
+const processTreeTerminationTimeoutMs = 5 * 1000;
+const processTreeCloseGraceMs = 2 * 1000;
 
 function command(name, label, args, options = {}) {
   return {
@@ -434,6 +436,15 @@ function gitValue(root, args) {
   }
 }
 
+function gitCommitParents(root, commitSha) {
+  const commitObject = gitValue(root, ['cat-file', '-p', commitSha]);
+  return (
+    commitObject
+      ?.split(/\r?\n/)
+      .flatMap((line) => line.match(/^parent ([a-f0-9]{40})$/)?.[1] ?? []) ?? []
+  );
+}
+
 function githubRunUrl(env) {
   if (!env.GITHUB_SERVER_URL || !env.GITHUB_REPOSITORY || !env.GITHUB_RUN_ID) {
     return null;
@@ -463,6 +474,31 @@ function testNamed(tests, fragment) {
   );
 }
 
+function completePassingTests(summary) {
+  const counts = [summary?.total, summary?.passed, summary?.failed, summary?.skipped];
+  return (
+    ['available', 'passed'].includes(summary?.status) &&
+    counts.every(Number.isSafeInteger) &&
+    summary.total > 0 &&
+    summary.passed === summary.total &&
+    summary.failed === 0 &&
+    summary.skipped === 0 &&
+    (summary.flaky ?? 0) === 0
+  );
+}
+
+function completeSourceEvidence(source) {
+  const ciIdentityIncomplete =
+    ['pull_request', 'push'].includes(source.eventName) && source.identityStatus !== 'verified';
+  return (
+    source.dirty === false &&
+    Boolean(source.testedCheckoutSha) &&
+    Boolean(source.sourceBranch) &&
+    !['mismatch', 'unavailable'].includes(source.identityStatus) &&
+    !ciIdentityIncomplete
+  );
+}
+
 function buildScorecard(report) {
   const check = (name) => commandStatus(report.commands, name);
   const unit = report.tests.unit;
@@ -475,19 +511,13 @@ function buildScorecard(report) {
   );
   const testSummaries = [unit, e2e];
   const functionalStatus = testSummaries.some(
-    (summary) => !summary || summary.status === 'unavailable',
+    (summary) => summary?.status === 'failed' || summary?.failed > 0,
   )
-    ? 'unavailable'
-    : testSummaries.some((summary) => summary.status === 'failed' || summary.failed > 0)
-      ? 'needs attention'
-      : testSummaries.every(
-            (summary) =>
-              summary.status === 'passed' &&
-              summary.total > 0 &&
-              summary.passed === summary.total &&
-              summary.failed === 0 &&
-              summary.skipped === 0,
-          )
+    ? 'needs attention'
+    : testSummaries.some((summary) => !summary || summary.status === 'unavailable')
+      ? 'unavailable'
+      : completeSourceEvidence(report.source) &&
+          testSummaries.every((summary) => completePassingTests(summary))
         ? 'automated evidence'
         : 'incomplete';
 
@@ -686,12 +716,16 @@ function buildRecommendations(report) {
       evidence: `Working tree dirty: ${report.source.dirty === null ? 'not verified' : 'yes'}; dirty paths: ${report.source.dirtyPathCount ?? 'unavailable'}.`,
     });
   }
-  if (['mismatch', 'unavailable'].includes(report.source.identityStatus)) {
+  if (
+    ['mismatch', 'unavailable'].includes(report.source.identityStatus) ||
+    (['pull_request', 'push'].includes(report.source.eventName) &&
+      report.source.identityStatus !== 'verified')
+  ) {
     recommendations.push({
       priority: 'medium',
       recommendation:
         'Verify the GitHub Actions checkout SHA and event-specific source SHA before treating this report as reproducible.',
-      evidence: `CI source identity status: ${report.source.identityStatus}.`,
+      evidence: `CI source identity status: ${report.source.identityStatus ?? 'unavailable'}; ${report.source.identityReason ?? 'source identity evidence is incomplete'}`,
     });
   }
   if (report.commands.find((check) => check.name === 'desktop-ui')?.status === 'failed') {
@@ -985,6 +1019,10 @@ export function buildQualityReport(input) {
   const testIncomplete = tests.some(
     (summary) => !summary || ['unavailable', 'incomplete'].includes(summary.status),
   );
+  const testFlaky = tests.some((summary) => (summary?.flaky ?? 0) > 0);
+  const ciSourceIdentityIncomplete =
+    ['pull_request', 'push'].includes(report.source.eventName) &&
+    report.source.identityStatus !== 'verified';
   const installedUiEvidenceIncomplete =
     report.desktop.installer.status === 'available' &&
     (input.hostedExecution ? !hostedUiPassed : report.desktop.uiEvidence.status !== 'verified');
@@ -995,6 +1033,7 @@ export function buildQualityReport(input) {
     report.accessibility.status !== 'available' ||
     commandUnavailable ||
     testSkipped ||
+    testFlaky ||
     testCountsIncomplete ||
     testIncomplete ||
     attemptedUiEvidenceIncomplete ||
@@ -1002,7 +1041,8 @@ export function buildQualityReport(input) {
     (input.windowsInstallerExpected && report.desktop.installer.status !== 'available') ||
     report.source.dirty !== false ||
     report.source.identityStatus === 'mismatch' ||
-    report.source.identityStatus === 'unavailable';
+    report.source.identityStatus === 'unavailable' ||
+    ciSourceIdentityIncomplete;
   const desktopFailure = [
     report.desktop.buildStatus,
     report.desktop.installerSmokeStatus,
@@ -1129,6 +1169,7 @@ export function renderMarkdown(report) {
 - **PR head SHA:** \`${report.source.pullRequestHeadSha ?? 'not applicable'}\`
 - **Pushed commit SHA:** \`${report.source.pushedCommitSha ?? 'not applicable'}\`
 - **CI source identity:** ${report.source.identityStatus ?? 'not verified'}
+- **Source identity evidence:** ${escapeMarkdown(report.source.identityReason ?? 'not provided')}
 - **Base branch:** \`${report.source.baseBranch ?? 'not applicable'}\`
 - **Source branch:** \`${report.source.sourceBranch ?? 'unavailable'}\`
 - **Working tree dirty:** ${report.source.dirty === null ? 'not verified' : report.source.dirty ? `yes (${report.source.dirtyPathCount ?? 'unknown'} paths)` : 'no'}
@@ -1223,22 +1264,38 @@ function terminateProcessTree(child, platform) {
 
   if (platform === 'win32') {
     return new Promise((resolveTermination) => {
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        resolveTermination(error);
+      };
       const terminator = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
         windowsHide: true,
         stdio: 'ignore',
       });
+      const timeout = setTimeout(() => {
+        terminator.kill();
+        child.kill();
+        finish(
+          `taskkill.exe did not confirm process-tree termination within ${processTreeTerminationTimeoutMs} ms.`,
+        );
+      }, processTreeTerminationTimeoutMs);
       terminator.once('error', (error) => {
         child.kill();
-        resolveTermination(errorText(error));
+        finish(`Could not run taskkill.exe: ${errorText(error)}`);
       });
       terminator.once('close', (exitCode) => {
-        if (exitCode === 0 || child.exitCode !== null || child.signalCode !== null) {
-          resolveTermination(null);
+        if (exitCode === 0) {
+          finish(null);
           return;
         }
 
         child.kill();
-        resolveTermination(`taskkill.exe exited with code ${exitCode}.`);
+        finish(
+          `taskkill.exe exited with code ${exitCode}; process-tree termination was not confirmed.`,
+        );
       });
     });
   }
@@ -1303,38 +1360,15 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
       let timedOut = false;
       let terminationError = null;
       let termination;
-      const timeout = setTimeout(() => {
-        timedOut = true;
-        termination = terminateProcessTree(child, platform).then((error) => {
-          terminationError = error;
-          if (error) {
-            stderr += `\nProcess-tree termination diagnostic: ${error}`;
-          }
-        });
-      }, timeoutMs);
-
-      child.stdout?.setEncoding('utf8').on('data', (chunk) => {
-        stdout += chunk;
-      });
-      child.stderr?.setEncoding('utf8').on('data', (chunk) => {
-        stderr += chunk;
-      });
-      child.once('error', (error) => {
+      let cleanupDeadline;
+      let childClosed = false;
+      let childExitCode = null;
+      let settled = false;
+      const finish = (exitCode) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
-        resolveExecution({
-          exitCode: null,
-          errorCode: error.code,
-          error: errorText(error),
-          stdout,
-          stderr,
-          durationMs: Date.now() - startedAt,
-        });
-      });
-      child.once('close', async (exitCode) => {
-        clearTimeout(timeout);
-        if (termination) {
-          await termination;
-        }
+        clearTimeout(cleanupDeadline);
         resolveExecution({
           exitCode,
           stdout,
@@ -1350,6 +1384,72 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
               }
             : {}),
         });
+      };
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        cleanupDeadline = setTimeout(() => {
+          terminationError ??= `Process output remained open after ${processTreeTerminationTimeoutMs + processTreeCloseGraceMs} ms of timeout cleanup.`;
+          try {
+            child.kill();
+          } catch (error) {
+            terminationError += ` Fallback root termination failed: ${errorText(error)}`;
+          }
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          if (terminationError) {
+            stderr += `\nProcess-tree termination diagnostic: ${terminationError}`;
+          }
+          finish(Number.isInteger(childExitCode) ? childExitCode : child.exitCode);
+        }, processTreeTerminationTimeoutMs + processTreeCloseGraceMs);
+        termination = Promise.resolve()
+          .then(() => terminateProcessTree(child, platform))
+          .then((error) => {
+            terminationError = error;
+            if (error) {
+              stderr += `\nProcess-tree termination diagnostic: ${error}`;
+            }
+          })
+          .catch((error) => {
+            terminationError = errorText(error);
+            stderr += `\nProcess-tree termination diagnostic: ${terminationError}`;
+          })
+          .finally(() => {
+            if (childClosed) finish(childExitCode);
+          });
+      }, timeoutMs);
+
+      child.stdout?.setEncoding('utf8').on('data', (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr?.setEncoding('utf8').on('data', (chunk) => {
+        stderr += chunk;
+      });
+      child.once('error', (error) => {
+        if (!timedOut) {
+          settled = true;
+          clearTimeout(timeout);
+          resolveExecution({
+            exitCode: null,
+            errorCode: error.code,
+            error: errorText(error),
+            stdout,
+            stderr,
+            durationMs: Date.now() - startedAt,
+          });
+        } else {
+          terminationError ??= errorText(error);
+          finish(Number.isInteger(childExitCode) ? childExitCode : null);
+        }
+      });
+      child.once('close', (exitCode) => {
+        clearTimeout(timeout);
+        childClosed = true;
+        childExitCode = exitCode;
+        if (!timedOut || !termination) {
+          finish(exitCode);
+        } else {
+          termination.finally(() => finish(exitCode));
+        }
       });
     });
   };
@@ -1371,6 +1471,7 @@ function readGitSource(root, env = process.env) {
       : eventName === 'push'
         ? env.GITHUB_REF_NAME || null
         : gitValue(root, ['branch', '--show-current']) || null;
+  const testedCommitParents = testedCheckoutSha ? gitCommitParents(root, testedCheckoutSha) : [];
   const applicationSourceTreeSha256 = (() => {
     try {
       return getApplicationSourceTreeSha256(root);
@@ -1379,22 +1480,39 @@ function readGitSource(root, env = process.env) {
     }
   })();
   let identityStatus = 'not applicable';
+  let identityReason = 'No GitHub event source identity is required for this local run.';
 
   if (eventName === 'pull_request') {
     if (!testedCheckoutSha || !actionSha || !pullRequestHeadSha || !baseBranch || !sourceBranch) {
       identityStatus = 'unavailable';
-    } else if (testedCheckoutSha !== actionSha) {
-      identityStatus = 'mismatch';
-    } else {
+      identityReason =
+        'Required checkout, action, PR-head, base-branch, or source-branch metadata is missing.';
+    } else if (testedCheckoutSha === pullRequestHeadSha) {
       identityStatus = 'verified';
+      identityReason = 'The tested checkout is the exact pull request head commit.';
+    } else if (
+      testedCheckoutSha === actionSha &&
+      testedCommitParents.includes(pullRequestHeadSha)
+    ) {
+      identityStatus = 'verified';
+      identityReason =
+        'The tested checkout is the workflow commit and includes the exact pull request head as a parent.';
+    } else {
+      identityStatus = 'mismatch';
+      identityReason =
+        'The tested checkout is neither the exact pull request head nor its expected workflow merge commit.';
     }
   } else if (eventName === 'push') {
     if (!testedCheckoutSha || !actionSha || !pushedCommitSha || !sourceBranch) {
       identityStatus = 'unavailable';
+      identityReason =
+        'Required checkout, action, pushed-commit, or source-branch metadata is missing.';
     } else if (testedCheckoutSha !== actionSha || pushedCommitSha !== actionSha) {
       identityStatus = 'mismatch';
+      identityReason = 'The tested checkout, GitHub action SHA, and pushed commit do not match.';
     } else {
       identityStatus = 'verified';
+      identityReason = 'The tested checkout matches the exact pushed commit.';
     }
   }
 
@@ -1405,6 +1523,7 @@ function readGitSource(root, env = process.env) {
     pullRequestHeadSha,
     pushedCommitSha,
     identityStatus,
+    identityReason,
     baseBranch,
     sourceBranch,
     dirty: dirtyPaths === null ? null : dirtyPaths.length > 0,

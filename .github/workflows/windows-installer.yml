@@ -13,7 +13,7 @@ jobs:
   build:
     name: Build and smoke-test Windows x64 installer
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -69,6 +69,9 @@ jobs:
           Copy-Item -Path $setupFiles[0].FullName -Destination $installerPath
 
           $installDirectory = Join-Path $env:RUNNER_TEMP "CaseForge"
+          if (Test-Path -Path $installDirectory) {
+            throw "Install target is not fresh: $installDirectory"
+          }
           $installerProcess = Start-Process -FilePath $installerPath -ArgumentList @("/S", "/D=$installDirectory") -Wait -PassThru
           if ($installerProcess.ExitCode -ne 0) {
             throw "Silent installer exited with code $($installerProcess.ExitCode)."
@@ -80,7 +83,15 @@ jobs:
           }
 
           $applicationPath = $applicationExecutables[0].FullName
+          $installRoot = [System.IO.Path]::GetFullPath($installDirectory).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+          $applicationPath = [System.IO.Path]::GetFullPath($applicationPath)
+          if (-not $applicationPath.StartsWith($installRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "The tested executable is outside the fresh installer target directory."
+          }
+          $installedExecutableSha256 = (Get-FileHash -Path $applicationPath -Algorithm SHA256).Hash
+          "install-directory=$installDirectory" | Add-Content -Path $env:GITHUB_OUTPUT
           "application-path=$applicationPath" | Add-Content -Path $env:GITHUB_OUTPUT
+          "installed-executable-sha256=$installedExecutableSha256" | Add-Content -Path $env:GITHUB_OUTPUT
           $applicationTreeSha256 = node --input-type=module -e "import('./scripts/desktop-ui-evidence.mjs').then((module) => console.log(module.getApplicationSourceTreeSha256(process.cwd())))"
           if ($LASTEXITCODE -ne 0 -or $applicationTreeSha256 -notmatch '^[a-f0-9]{64}$') {
             throw "Could not calculate the application source-tree hash."
@@ -115,6 +126,7 @@ jobs:
               "- Installer: ``CaseForge-Setup-x64.exe``"
               "- Size: $($installer.Length) bytes"
               "- SHA-256: ``$sha256``"
+              "- Installed executable SHA-256: ``$installedExecutableSha256``"
               "- Startup smoke: silent install succeeded; installed application process remained running for 8 seconds."
               "- Installed UI and OS-level offline verification: owner manual checks required."
               "- WebView2's download bootstrapper may require internet during first installation when the runtime is absent."
@@ -179,6 +191,7 @@ jobs:
           CASEFORGE_INSTALLER_SOURCE_COMMIT: ${{ github.sha }}
           CASEFORGE_INSTALLER_APP_SOURCE_TREE_SHA256: ${{ steps.installer-smoke.outputs.application-tree-sha256 }}
           CASEFORGE_APP_BINARY: ${{ steps.installer-smoke.outputs.application-path }}
+          CASEFORGE_INSTALL_DIRECTORY: ${{ steps.installer-smoke.outputs.install-directory }}
           CASEFORGE_INSTALLER_WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           CASEFORGE_INSTALLER_SIGNATURE_STATUS: ${{ steps.installer-smoke.outputs.signature-status }}
           CASEFORGE_DESKTOP_BUILD_STATUS: ${{ steps.desktop-build.outcome }}
@@ -186,7 +199,7 @@ jobs:
           CASEFORGE_INSTALLER_SMOKE_STATUS: ${{ steps.installer-smoke.outcome }}
           CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: ${{ steps.installer-smoke.outputs.startup-smoke-status }}
           CASEFORGE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        timeout-minutes: 30
+        timeout-minutes: 100
         run: npm run quality:report -- --automation-only
 
       - name: Upload Windows quality reports

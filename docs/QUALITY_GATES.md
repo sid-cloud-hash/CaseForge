@@ -48,6 +48,16 @@ diagnostics, and does not prevent later checks from running. An absent
 installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
 
+The CI step and job timeouts leave room for the quality runner's sequential
+command limits, report generation, runner setup, and artifact upload. The
+Linux command limits total 81 minutes at their configured maxima; its quality
+step allows 100 minutes and the job allows 140. The Windows quality commands
+total 80 minutes (85 if the optional UI smoke is enabled); its quality step
+allows 100 minutes. The Windows job allows 180 minutes for setup, the
+30-minute installer build, the 10-minute install/startup check, the quality
+report, and artifact uploads. These are upper bounds, not expected run
+durations.
+
 On Linux, the quality runner installs the pinned Playwright Chromium without
 apt, then separately checks the installed headless shell's shared libraries
 with `ldd` and launches it against a local page. Missing libraries, an absent
@@ -56,7 +66,11 @@ This assumes the runner supplies native libraries and does not install extra
 international fonts. The Windows installation command remains unchanged.
 
 The Windows installer workflow silently installs the fresh package and checks
-that the **installed executable** remains running during a startup smoke.
+that the **installed executable** remains running during a startup smoke. It
+requires a previously unused install target, verifies that the launched
+executable is inside that target, and records the installed executable hash
+alongside the exact installer hash. The optional W3C UI smoke also rejects an
+executable path outside the supplied fresh install directory.
 It does not perform the installed UI journey: hosted attempts failed at
 WebDriver session creation with `DevToolsActivePort file doesn't exist`.
 Automated CI may pass when the required automated checks pass, but the full

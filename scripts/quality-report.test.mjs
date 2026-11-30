@@ -25,11 +25,19 @@ import {
 import {
   desktopUiChecks,
   getApplicationSourceTreeSha256,
+  isPathWithinDirectory,
   verifyDesktopUiEvidence,
   writeDesktopUiEvidence,
 } from './desktop-ui-evidence.mjs';
 
 const temporaryDirectories = [];
+
+function runFixtureGit(directory, args, options = {}) {
+  return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
+    cwd: directory,
+    ...options,
+  });
+}
 
 async function createTemporaryDirectory() {
   const directory = await mkdtemp(join(tmpdir(), 'caseforge-quality-report-'));
@@ -45,8 +53,9 @@ async function createGitProjectDirectory() {
   execFileSync('git', ['config', 'user.email', 'caseforge-tests@example.invalid'], {
     cwd: directory,
   });
+  execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: directory });
   execFileSync('git', ['add', 'fixture.txt'], { cwd: directory });
-  execFileSync('git', ['commit', '--quiet', '-m', 'quality report fixture'], { cwd: directory });
+  runFixtureGit(directory, ['commit', '--quiet', '-m', 'quality report fixture']);
   return directory;
 }
 
@@ -55,9 +64,37 @@ async function commitBuildAsset(projectDirectory) {
   await mkdir(distDirectory, { recursive: true });
   await writeFile(join(distDirectory, 'index.html'), '<main>quality fixture</main>');
   execFileSync('git', ['add', 'dist/index.html'], { cwd: projectDirectory });
-  execFileSync('git', ['commit', '--quiet', '-m', 'add build asset fixture'], {
+  runFixtureGit(projectDirectory, ['commit', '--quiet', '-m', 'add build asset fixture']);
+}
+
+async function checkoutPullRequestMerge(projectDirectory) {
+  const pullRequestHeadSha = execFileSync('git', ['rev-parse', 'HEAD'], {
     cwd: projectDirectory,
-  });
+    encoding: 'utf8',
+  }).trim();
+  const baseSha = execFileSync('git', ['rev-parse', 'HEAD^'], {
+    cwd: projectDirectory,
+    encoding: 'utf8',
+  }).trim();
+  const treeSha = execFileSync('git', ['rev-parse', `${pullRequestHeadSha}^{tree}`], {
+    cwd: projectDirectory,
+    encoding: 'utf8',
+  }).trim();
+  const mergeSha = runFixtureGit(projectDirectory, [
+    'commit-tree',
+    treeSha,
+    '-p',
+    baseSha,
+    '-p',
+    pullRequestHeadSha,
+    '-m',
+    'fixture PR merge',
+  ])
+    .toString('utf8')
+    .trim();
+  execFileSync('git', ['checkout', '--quiet', '--detach', mergeSha], { cwd: projectDirectory });
+  await writeFile(join(projectDirectory, '.git', 'shallow'), `${mergeSha}\n`);
+  return { pullRequestHeadSha, mergeSha };
 }
 
 async function generateSuccessfulReport(projectDirectory, outputDirectory, options = {}) {
@@ -489,6 +526,19 @@ describe('createQualityCommands', () => {
 });
 
 describe('desktop UI evidence', () => {
+  it('accepts only installed executables inside the fresh installer directory', async () => {
+    const directory = await createTemporaryDirectory();
+    const installDirectory = join(directory, 'CaseForge');
+    const executablePath = join(installDirectory, 'CaseForge.exe');
+
+    await mkdir(installDirectory, { recursive: true });
+
+    expect(isPathWithinDirectory(executablePath, installDirectory)).toBe(true);
+    expect(isPathWithinDirectory(directory, installDirectory)).toBe(false);
+    expect(isPathWithinDirectory(join(directory, 'other.exe'), installDirectory)).toBe(false);
+    expect(isPathWithinDirectory('', installDirectory)).toBe(false);
+  });
+
   it('emits a path-free receipt only for a clean, matching application source tree', async () => {
     const directory = await createTemporaryDirectory();
     const projectDirectory = join(directory, 'repo');
@@ -506,9 +556,7 @@ describe('desktop UI evidence', () => {
       cwd: projectDirectory,
     });
     execFileSync('git', ['add', 'src/main.ts'], { cwd: projectDirectory });
-    execFileSync('git', ['commit', '--quiet', '-m', 'application source fixture'], {
-      cwd: projectDirectory,
-    });
+    runFixtureGit(projectDirectory, ['commit', '--quiet', '-m', 'application source fixture']);
     const applicationTreeSha256 = getApplicationSourceTreeSha256(projectDirectory);
     const installerSourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: projectDirectory,
@@ -573,9 +621,7 @@ describe('desktop UI evidence', () => {
       cwd: projectDirectory,
     });
     execFileSync('git', ['add', 'src/main.ts'], { cwd: projectDirectory });
-    execFileSync('git', ['commit', '--quiet', '-m', 'application source fixture'], {
-      cwd: projectDirectory,
-    });
+    runFixtureGit(projectDirectory, ['commit', '--quiet', '-m', 'application source fixture']);
     const applicationTreeSha256 = getApplicationSourceTreeSha256(projectDirectory);
     await writeFile(sourceFile, 'export const trainingApp = false;\n');
 
@@ -981,6 +1027,64 @@ describe('runCommands', () => {
       stdout: 'continued',
     });
   }, 10_000);
+
+  it('cleans up descendants holding inherited pipes after the root exits', async () => {
+    const childScript = [
+      "const { spawn } = require('node:child_process');",
+      "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });",
+      "console.log('grandchild=' + child.pid);",
+      'process.exit(0);',
+    ].join('');
+    const timeoutCommand = {
+      name: 'exited-root-check',
+      label: 'node inherited-pipe timeout fixture',
+      executable: process.execPath,
+      args: ['-e', childScript],
+      env: {},
+      timeoutMs: 250,
+    };
+    const runner = createCommandRunner(process.cwd(), process.platform);
+    const results = await runCommands(
+      [
+        timeoutCommand,
+        {
+          name: 'later-check',
+          label: 'later safe check',
+          executable: process.execPath,
+          args: [],
+          env: {},
+        },
+      ],
+      async (entry) =>
+        entry.name === 'exited-root-check'
+          ? runner(entry)
+          : { exitCode: 0, stdout: 'continued', stderr: '' },
+    );
+    const grandchildPid = Number(results[0].stdout.match(/grandchild=(\d+)/)?.[1]);
+    const cleanupErrors = [];
+
+    try {
+      expect(results[0]).toMatchObject({
+        status: 'failed',
+        timedOut: true,
+        timeoutMs: 250,
+        errorCode: 'ETIMEDOUT',
+      });
+      expect(Number.isInteger(grandchildPid)).toBe(true);
+      await waitForProcessTermination(grandchildPid);
+      expect(results[1]).toMatchObject({ status: 'passed', stdout: 'continued' });
+    } finally {
+      if (Number.isInteger(grandchildPid)) {
+        try {
+          process.kill(grandchildPid, 'SIGKILL');
+        } catch (error) {
+          if (error.code !== 'ESRCH') cleanupErrors.push(error);
+        }
+      }
+    }
+
+    expect(cleanupErrors).toEqual([]);
+  }, 15_000);
 });
 
 describe('parseVitestReport', () => {
@@ -1786,6 +1890,9 @@ describe('buildQualityReport', () => {
       flaky: 1,
     });
     expect(report.status).toBe('incomplete');
+    expect(report.scorecard.find((entry) => entry.area === 'Functional correctness').status).toBe(
+      'incomplete',
+    );
     const flakyRecommendation = report.recommendations.find((entry) =>
       /flaky/i.test(entry.recommendation),
     );
@@ -2687,18 +2794,38 @@ describe('generateQualityReport', () => {
     expect(report.source.dirty).toBe(true);
     expect(report.source.dirtyPathCount).toBe(1);
     expect(report.status).toBe('incomplete');
+    expect(report.scorecard.find((entry) => entry.area === 'Functional correctness').status).toBe(
+      'incomplete',
+    );
   }, 15_000);
+
+  it('marks functional correctness incomplete when CI source identity is missing or mismatched', () => {
+    for (const identityStatus of ['unavailable', 'mismatch', undefined]) {
+      const report = buildQualityReport(
+        validQualityReportInput({
+          source: {
+            testedCheckoutSha: '01b887a',
+            sourceBranch: 'feature/quality-report',
+            eventName: 'pull_request',
+            identityStatus,
+            dirty: false,
+          },
+        }),
+      );
+
+      expect(report.status).toBe('incomplete');
+      expect(report.scorecard.find((entry) => entry.area === 'Functional correctness').status).toBe(
+        'incomplete',
+      );
+    }
+  });
 
   it('reports the tested checkout SHA separately from the pull request source head SHA', async () => {
     const projectDirectory = await createGitProjectDirectory();
     await commitBuildAsset(projectDirectory);
-    const checkoutSha = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: projectDirectory,
-      encoding: 'utf8',
-    }).trim();
+    const { pullRequestHeadSha, mergeSha } = await checkoutPullRequestMerge(projectDirectory);
     const eventDirectory = await createTemporaryDirectory();
     const eventPath = join(eventDirectory, 'pull-request-event.json');
-    const pullRequestHeadSha = 'a'.repeat(40);
     await writeFile(
       eventPath,
       JSON.stringify({ pull_request: { head: { sha: pullRequestHeadSha } } }),
@@ -2713,7 +2840,7 @@ describe('generateQualityReport', () => {
         env: {
           GITHUB_EVENT_NAME: 'pull_request',
           GITHUB_EVENT_PATH: eventPath,
-          GITHUB_SHA: checkoutSha,
+          GITHUB_SHA: mergeSha,
           CASEFORGE_PR_HEAD_SHA: pullRequestHeadSha,
           GITHUB_BASE_REF: 'main',
           GITHUB_HEAD_REF: 'feature/quality-report',
@@ -2721,22 +2848,52 @@ describe('generateQualityReport', () => {
       },
     );
 
-    expect(report.source.testedCheckoutSha).toBe(checkoutSha);
+    expect(report.source.testedCheckoutSha).toBe(mergeSha);
     expect(report.source.pullRequestHeadSha).toBe(pullRequestHeadSha);
-    expect(report.source.actionSha).toBe(checkoutSha);
+    expect(report.source.actionSha).toBe(mergeSha);
     expect(report.source.baseBranch).toBe('main');
     expect(report.source.sourceBranch).toBe('feature/quality-report');
     expect(report.source.eventName).toBe('pull_request');
     expect(report.source.identityStatus).toBe('verified');
+    expect(report.source.identityReason).toMatch(/exact pull request head as a parent/);
     expect(report.source.dirty).toBe(false);
     const markdown = await readFile(markdownPath, 'utf8');
-    expect(markdown).toContain(`**Tested checkout SHA:** \`${checkoutSha}\``);
-    expect(markdown).toContain(`**GitHub action SHA:** \`${checkoutSha}\``);
+    expect(markdown).toContain(`**Tested checkout SHA:** \`${mergeSha}\``);
+    expect(markdown).toContain(`**GitHub action SHA:** \`${mergeSha}\``);
     expect(markdown).toContain(`**PR head SHA:** \`${pullRequestHeadSha}\``);
     expect(markdown).toContain('**Base branch:** `main`');
     expect(markdown).toContain('**Source branch:** `feature/quality-report`');
     expect(markdown).toContain('**GitHub Actions event:** `pull_request`');
     expect(markdown).toContain('**CI source identity:** verified');
+    expect(markdown).toContain(
+      '**Source identity evidence:** The tested checkout is the workflow commit',
+    );
+  }, 15_000);
+
+  it('verifies a direct checkout of the exact PR head', async () => {
+    const projectDirectory = await createGitProjectDirectory();
+    await commitBuildAsset(projectDirectory);
+    const { pullRequestHeadSha, mergeSha } = await checkoutPullRequestMerge(projectDirectory);
+    execFileSync('git', ['checkout', '--quiet', '--detach', pullRequestHeadSha], {
+      cwd: projectDirectory,
+    });
+    const outputDirectory = await createTemporaryDirectory();
+
+    const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
+      env: {
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_SHA: mergeSha,
+        CASEFORGE_PR_HEAD_SHA: pullRequestHeadSha,
+        GITHUB_BASE_REF: 'main',
+        GITHUB_HEAD_REF: 'feature/quality-report',
+      },
+    });
+
+    expect(report.source.testedCheckoutSha).toBe(pullRequestHeadSha);
+    expect(report.source.identityStatus).toBe('verified');
+    expect(report.source.identityReason).toBe(
+      'The tested checkout is the exact pull request head commit.',
+    );
   }, 15_000);
 
   it('marks a mismatched GitHub action SHA as incomplete', async () => {
@@ -2751,7 +2908,7 @@ describe('generateQualityReport', () => {
     const { report } = await generateSuccessfulReport(projectDirectory, outputDirectory, {
       env: {
         GITHUB_EVENT_NAME: 'pull_request',
-        GITHUB_SHA: 'b'.repeat(40),
+        GITHUB_SHA: checkoutSha,
         CASEFORGE_PR_HEAD_SHA: 'a'.repeat(40),
         GITHUB_BASE_REF: 'main',
         GITHUB_HEAD_REF: 'feature/quality-report',
@@ -2760,6 +2917,7 @@ describe('generateQualityReport', () => {
 
     expect(report.source.testedCheckoutSha).toBe(checkoutSha);
     expect(report.source.identityStatus).toBe('mismatch');
+    expect(report.source.identityReason).toMatch(/neither the exact pull request head/);
     expect(report.status).toBe('incomplete');
     expect(report.recommendations.some((entry) => /source SHA/i.test(entry.recommendation))).toBe(
       true,

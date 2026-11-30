@@ -6,7 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Builder, By, Capabilities, until } from 'selenium-webdriver';
-import { projectRootFromModule, writeDesktopUiEvidence } from './desktop-ui-evidence.mjs';
+import {
+  isPathWithinDirectory,
+  projectRootFromModule,
+  writeDesktopUiEvidence,
+} from './desktop-ui-evidence.mjs';
 import {
   appendSnapshot,
   captureProcessSnapshot,
@@ -15,6 +19,7 @@ import {
 } from './desktop-ui-diagnostics.mjs';
 
 const appBinaryPath = process.env.CASEFORGE_APP_BINARY;
+const installDirectory = process.env.CASEFORGE_INSTALL_DIRECTORY;
 const installerPath = process.env.CASEFORGE_INSTALLER_PATH;
 const evidencePath = process.env.CASEFORGE_DESKTOP_UI_EVIDENCE_PATH;
 const screenshotPath = process.env.CASEFORGE_DESKTOP_UI_SCREENSHOT;
@@ -212,6 +217,14 @@ try {
   }
   if (!appBinaryPath || !existsSync(appBinaryPath)) {
     throw new Error('CASEFORGE_APP_BINARY must point to the installed CaseForge executable.');
+  }
+  if (!installDirectory || !existsSync(installDirectory)) {
+    throw new Error(
+      'CASEFORGE_INSTALL_DIRECTORY must point to the fresh installer target directory.',
+    );
+  }
+  if (!isPathWithinDirectory(appBinaryPath, installDirectory)) {
+    throw new Error('CASEFORGE_APP_BINARY must be inside CASEFORGE_INSTALL_DIRECTORY.');
   }
   if (!existsSync(tauriDriverPath)) {
     throw new Error(
