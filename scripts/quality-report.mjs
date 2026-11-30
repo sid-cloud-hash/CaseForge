@@ -1635,10 +1635,10 @@ export function createCommandRunner(projectDirectory, platform = process.platfor
             });
         }
 
-        if (!timedOut || !termination) {
-          finish(exitCode);
-        } else {
+        if (termination) {
           termination.finally(() => finish(exitCode));
+        } else {
+          finish(exitCode);
         }
       });
     });
