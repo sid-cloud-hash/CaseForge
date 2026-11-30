@@ -15,6 +15,7 @@ const reportSchemaVersion = 1;
 const defaultCommandTimeoutMs = 5 * 60 * 1000;
 const processTreeTerminationTimeoutMs = 5 * 1000;
 const processTreeCloseGraceMs = 2 * 1000;
+const windowsProcessTreeVerificationIntervalMs = 100;
 
 function command(name, label, args, options = {}) {
   return {
@@ -1263,41 +1264,7 @@ function terminateProcessTree(child, platform) {
   }
 
   if (platform === 'win32') {
-    return new Promise((resolveTermination) => {
-      let settled = false;
-      const finish = (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        resolveTermination(error);
-      };
-      const terminator = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
-        windowsHide: true,
-        stdio: 'ignore',
-      });
-      const timeout = setTimeout(() => {
-        terminator.kill();
-        child.kill();
-        finish(
-          `taskkill.exe did not confirm process-tree termination within ${processTreeTerminationTimeoutMs} ms.`,
-        );
-      }, processTreeTerminationTimeoutMs);
-      terminator.once('error', (error) => {
-        child.kill();
-        finish(`Could not run taskkill.exe: ${errorText(error)}`);
-      });
-      terminator.once('close', (exitCode) => {
-        if (exitCode === 0) {
-          finish(null);
-          return;
-        }
-
-        child.kill();
-        finish(
-          `taskkill.exe exited with code ${exitCode}; process-tree termination was not confirmed.`,
-        );
-      });
-    });
+    return terminateWindowsProcessTree(child.pid);
   }
 
   try {
@@ -1317,6 +1284,147 @@ function terminateProcessTree(child, platform) {
     }
     return Promise.resolve(errorText(error));
   }
+}
+
+function sanitizeTerminationOutput(value) {
+  return value.trim().replaceAll(/\s+/g, ' ');
+}
+
+function formatTerminationCommandResult(label, result) {
+  if (result.exitCode === 0) {
+    return `${label} succeeded.`;
+  }
+
+  if (result.timedOut) {
+    return `${label} timed out after ${processTreeTerminationTimeoutMs} ms.`;
+  }
+
+  if (result.error) {
+    return `${label} failed to start: ${result.error}`;
+  }
+
+  const output = [result.stdout, result.stderr]
+    .filter((value) => typeof value === 'string' && value.trim())
+    .map((value) => sanitizeTerminationOutput(value))
+    .join(' ');
+  return `${label} exited with code ${result.exitCode ?? 'unknown'}${output ? ` (${output})` : ''}.`;
+}
+
+function runTerminationCommand(executable, args) {
+  return new Promise((resolveTermination) => {
+    let settled = false;
+    let stdout = '';
+    let stderr = '';
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      resolveTermination(result);
+    };
+
+    const command = spawn(executable, args, {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const timeout = setTimeout(() => {
+      command.kill();
+      finish({ timedOut: true, stdout, stderr });
+    }, processTreeTerminationTimeoutMs);
+
+    command.stdout?.setEncoding('utf8').on('data', (chunk) => {
+      stdout += chunk;
+    });
+    command.stderr?.setEncoding('utf8').on('data', (chunk) => {
+      stderr += chunk;
+    });
+    command.once('error', (error) => {
+      finish({ error: errorText(error), stdout, stderr });
+    });
+    command.once('close', (exitCode) => {
+      finish({ exitCode, stdout, stderr });
+    });
+  });
+}
+
+function windowsTreeFallbackCommand(rootPid) {
+  return `
+$ErrorActionPreference = 'Stop'
+$rootPid = ${rootPid}
+$snapshot = @(Get-CimInstance Win32_Process)
+$processTree = [System.Collections.Generic.HashSet[int]]::new()
+[void]$processTree.Add($rootPid)
+do {
+  $addedProcess = $false
+  foreach ($process in $snapshot) {
+    if (
+      $processTree.Contains([int]$process.ParentProcessId) -and
+      $processTree.Add([int]$process.ProcessId)
+    ) {
+      $addedProcess = $true
+    }
+  }
+} while ($addedProcess)
+
+foreach ($processId in @($processTree | Sort-Object -Descending)) {
+  if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+    Stop-Process -Id $processId -Force
+  }
+}
+
+$processTreeDeadline = [DateTime]::UtcNow.AddMilliseconds(${processTreeTerminationTimeoutMs})
+do {
+  $remainingTreeProcesses = @(
+    Get-CimInstance Win32_Process | Where-Object { $processTree.Contains([int]$_.ProcessId) }
+  )
+  if ($remainingTreeProcesses.Count -gt 0) {
+    Start-Sleep -Milliseconds ${windowsProcessTreeVerificationIntervalMs}
+  }
+} while ($remainingTreeProcesses.Count -gt 0 -and [DateTime]::UtcNow -lt $processTreeDeadline)
+
+if ($remainingTreeProcesses.Count -gt 0) {
+  $remainingIds = ($remainingTreeProcesses | ForEach-Object ProcessId) -join ', '
+  throw "Process-tree termination was not confirmed. Remaining IDs: $remainingIds"
+}
+`;
+}
+
+async function terminateWindowsProcessTree(rootPid) {
+  const taskkillResult = await runTerminationCommand('taskkill.exe', [
+    '/PID',
+    String(rootPid),
+    '/T',
+    '/F',
+  ]);
+  if (taskkillResult.exitCode === 0) {
+    return null;
+  }
+
+  const fallbackCommand = windowsTreeFallbackCommand(rootPid);
+  const fallbackExecutables = ['pwsh', 'powershell.exe'];
+  const fallbackDiagnostics = [];
+  for (const executable of fallbackExecutables) {
+    const fallbackResult = await runTerminationCommand(executable, [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      fallbackCommand,
+    ]);
+    if (fallbackResult.exitCode === 0) {
+      return null;
+    }
+    fallbackDiagnostics.push(
+      formatTerminationCommandResult(`${executable} fallback`, fallbackResult),
+    );
+  }
+
+  return [
+    formatTerminationCommandResult('taskkill.exe /PID <root> /T /F', taskkillResult),
+    ...fallbackDiagnostics,
+  ].join(' ');
 }
 
 export function createCommandRunner(projectDirectory, platform = process.platform) {

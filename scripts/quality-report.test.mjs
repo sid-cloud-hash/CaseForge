@@ -963,6 +963,30 @@ describe('runCommands', () => {
     });
   });
 
+  it('preserves timeout termination diagnostics from the runner', async () => {
+    const [result] = await runCommands(
+      [{ name: 'timed-check', label: 'timed check', executable: 'node', args: [], env: {} }],
+      async () => ({
+        exitCode: 0,
+        stdout: 'partial output',
+        stderr: '',
+        timedOut: true,
+        timeoutMs: 250,
+        errorCode: 'ETIMEDOUT',
+        error: 'Command timed out after 250 ms.',
+        terminationError: 'taskkill.exe exited with code 128',
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      timedOut: true,
+      timeoutMs: 250,
+      errorCode: 'ETIMEDOUT',
+      terminationError: 'taskkill.exe exited with code 128',
+    });
+  });
+
   it('does not treat a still-running process as terminated', async () => {
     await expect(waitForProcessTermination(process.pid, 50)).rejects.toThrow(
       `Timed-out child process ${process.pid} remained running.`,
@@ -1029,11 +1053,28 @@ describe('runCommands', () => {
   }, 10_000);
 
   it('cleans up descendants holding inherited pipes after the root exits', async () => {
+    const grandchildScript =
+      "if (process.send) process.send('ready'); setInterval(() => {}, 1000);";
     const childScript = [
       "const { spawn } = require('node:child_process');",
-      "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });",
-      "console.log('grandchild=' + child.pid);",
-      'process.exit(0);',
+      `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });`,
+      "child.once('error', (error) => {",
+      "  console.error('grandchild-error=' + error.message);",
+      '  process.exit(3);',
+      '});',
+      'const readyTimeout = setTimeout(() => {',
+      "  console.error('grandchild-ready-timeout');",
+      '  process.exit(2);',
+      '}, 1_000);',
+      "child.once('message', (message) => {",
+      '  clearTimeout(readyTimeout);',
+      "  if (message !== 'ready') {",
+      "    console.error('grandchild-ready-invalid=' + String(message));",
+      '    process.exit(4);',
+      '  }',
+      "  console.log('grandchild=' + child.pid);",
+      '  process.exit(0);',
+      '});',
     ].join('');
     const timeoutCommand = {
       name: 'exited-root-check',
@@ -1062,17 +1103,30 @@ describe('runCommands', () => {
     );
     const grandchildPid = Number(results[0].stdout.match(/grandchild=(\d+)/)?.[1]);
     const cleanupErrors = [];
+    const failureDiagnostic = JSON.stringify(
+      {
+        result: results[0],
+        grandchildPid,
+        hasGrandchildPid: Number.isInteger(grandchildPid),
+        laterCheck: results[1],
+      },
+      null,
+      2,
+    );
 
     try {
-      expect(results[0]).toMatchObject({
+      expect(results[0], failureDiagnostic).toMatchObject({
         status: 'failed',
         timedOut: true,
         timeoutMs: 250,
         errorCode: 'ETIMEDOUT',
       });
-      expect(Number.isInteger(grandchildPid)).toBe(true);
+      expect(Number.isInteger(grandchildPid), failureDiagnostic).toBe(true);
       await waitForProcessTermination(grandchildPid);
-      expect(results[1]).toMatchObject({ status: 'passed', stdout: 'continued' });
+      expect(results[1], failureDiagnostic).toMatchObject({
+        status: 'passed',
+        stdout: 'continued',
+      });
     } finally {
       if (Number.isInteger(grandchildPid)) {
         try {

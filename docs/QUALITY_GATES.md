@@ -47,6 +47,9 @@ Commands have bounded timeouts; a timeout fails that check, records its
 diagnostics, and does not prevent later checks from running. An absent
 installer or unperformed manual check is unavailable or not verified, never
 inferred from an older artifact.
+On Windows, timeout cleanup also uses a process-tree snapshot fallback so
+descendants can be terminated even when the original command process has
+already exited.
 
 The CI step and job timeouts leave room for the quality runner's sequential
 command limits, report generation, runner setup, and artifact upload. The

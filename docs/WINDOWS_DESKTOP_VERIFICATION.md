@@ -68,6 +68,9 @@ attestation. If a gate requires independently executed hosted UI automation, a
 valid owner receipt does not satisfy that requirement.
 Microsoft's WebView2-specific guidance requires the Edge WebDriver used for
 the optional local smoke to match the WebView2 Runtime used by the app.
+Timeout cleanup in the quality runner now includes a Windows process-tree
+snapshot fallback so descendants can still be terminated when the original
+command process exits before timeout handling begins.
 
 The smoke writes bounded, test-only session diagnostics beneath the ignored
 `artifacts/quality/desktop-ui-diagnostics/` directory. They include the installed
