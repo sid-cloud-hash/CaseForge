@@ -1425,7 +1425,9 @@ $descendants = @(
     if (-not $processTree.Contains($processId)) { continue }
 
     $creationTime = $null
-    if ($process.CreationDate) {
+    if ($process.CreationDate -is [datetime]) {
+      $creationTime = $process.CreationDate.ToUniversalTime().ToString('o')
+    } elseif ($process.CreationDate) {
       $creationTime = ([System.Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)).ToUniversalTime().ToString('o')
     }
 
@@ -1455,7 +1457,9 @@ if ($null -eq $process) {
 }
 
 $creationTime = $null
-if ($process.CreationDate) {
+if ($process.CreationDate -is [datetime]) {
+  $creationTime = $process.CreationDate.ToUniversalTime().ToString('o')
+} elseif ($process.CreationDate) {
   $creationTime = ([System.Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate)).ToUniversalTime().ToString('o')
 }
 
