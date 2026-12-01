@@ -31,6 +31,25 @@ import {
 } from './desktop-ui-evidence.mjs';
 
 const temporaryDirectories = [];
+const gfmRenderContext = 'sid-cloud-hash/CaseForge';
+
+function renderGitHubMarkdown(markdown) {
+  return execFileSync('gh', ['api', 'markdown', '--input', '-'], {
+    input: JSON.stringify({ text: markdown, mode: 'gfm', context: gfmRenderContext }),
+    encoding: 'utf8',
+  });
+}
+
+function githubMarkdownApiAvailable() {
+  try {
+    renderGitHubMarkdown('CaseForge markdown probe');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const itIfGitHubMarkdownApi = githubMarkdownApiAvailable() ? it : it.skip;
 
 function runFixtureGit(directory, args, options = {}) {
   return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
@@ -2634,6 +2653,7 @@ describe('renderMarkdown', () => {
     const prePayload = '</pre><svg onload=alert(1)>';
     const report = buildQualityReport(validQualityReportInput({ baseline: null }));
 
+    report.generatedAt = '<img src=x onerror=alert(1)>';
     report.source.testedCheckoutSha = 'abc`def\nline2';
     report.source.sourceBranch = summaryPayload;
     report.source.identityStatus = summaryPayload;
@@ -2729,14 +2749,180 @@ describe('renderMarkdown', () => {
 
     expect(markdown).toContain('<details><summary>');
     expect(markdown).toContain('<pre>');
-    expect(markdown).not.toContain(summaryPayload);
+    expect(markdown).not.toContain(`<details><summary>${summaryPayload}`);
     expect(markdown).not.toContain(prePayload);
+    expect(markdown).not.toContain('- **Generated:** <img src=x onerror=alert(1)>');
     expect(markdown).toContain('&lt;/summary&gt;&lt;img src=x onerror=alert(1)&gt;');
     expect(markdown).toContain('&lt;/pre&gt;&lt;svg onload=alert(1)&gt;');
+    expect(markdown).toContain('- **Source branch:** `</summary><img src=x onerror=alert(1)>`');
     expect(markdown).toContain('&amp; &lt; &gt; &quot; &#39; ` | \\');
-    expect(markdown).toContain('``abc`def&lt;br&gt;line2``');
+    expect(markdown).toContain('``abc`def line2``');
     expect(markdown).toContain('before\\|value');
     expect(markdown).toContain('after\\\\<br>value');
+  });
+
+  it('neutralizes GFM formatting and auto-linkification for dynamic values', () => {
+    const zeroWidthSpace = '\u200B';
+    const markdownPayload =
+      '~~pass~~ https://example.invalid www.example.invalid analyst@example.invalid [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.generatedAt = markdownPayload;
+    report.source.identityReason = markdownPayload;
+    report.source.sourceBranch = markdownPayload;
+    report.tests.unit.suites = [
+      { name: markdownPayload, tests: [{ name: markdownPayload, status: 'passed' }] },
+    ];
+    report.accessibility = {
+      status: 'available',
+      scans: [{ state: markdownPayload, violations: [{ impact: 'serious', id: markdownPayload }] }],
+      totals: { critical: 0, serious: 1, moderate: 0, minor: 0 },
+    };
+    report.scorecard = [
+      {
+        area: markdownPayload,
+        status: markdownPayload,
+        evidence: markdownPayload,
+        remaining: markdownPayload,
+      },
+    ];
+    report.recommendations = [
+      { priority: 'high', recommendation: markdownPayload, evidence: markdownPayload },
+    ];
+    report.baselineComparison = {
+      status: 'compared',
+      baselineCommit: 'abc123',
+      baselineCapturedAt: markdownPayload,
+      changes: [{ area: markdownPayload, before: markdownPayload, after: markdownPayload }],
+    };
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('\\~\\~pass\\~\\~');
+    expect(markdown).toContain(`https:${zeroWidthSpace}//example.invalid`);
+    expect(markdown).toContain(`www${zeroWidthSpace}.example.invalid`);
+    expect(markdown).toContain(`analyst${zeroWidthSpace}@example.invalid`);
+    expect(markdown).toContain(`\\[click\\](https:${zeroWidthSpace}//example.invalid)`);
+    expect(markdown).toContain(`!\\[image\\](https:${zeroWidthSpace}//example.invalid/image.png)`);
+    expect(markdown).toContain('# injected heading');
+  });
+
+  itIfGitHubMarkdownApi(
+    'prevents unintended rendered GFM links, images, strikethrough, and headings',
+    () => {
+      const markdownPayload =
+        '~~pass~~ https://example.invalid www.example.invalid analyst@example.invalid [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
+      const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+      report.generatedAt = markdownPayload;
+      report.source.identityReason = markdownPayload;
+      report.source.sourceBranch = markdownPayload;
+      report.tests.unit.suites = [
+        { name: markdownPayload, tests: [{ name: markdownPayload, status: 'passed' }] },
+      ];
+      report.scorecard = [
+        {
+          area: markdownPayload,
+          status: markdownPayload,
+          evidence: markdownPayload,
+          remaining: markdownPayload,
+        },
+      ];
+      report.recommendations = [
+        { priority: 'high', recommendation: markdownPayload, evidence: markdownPayload },
+      ];
+      report.baselineComparison = {
+        status: 'compared',
+        baselineCommit: 'abc123',
+        baselineCapturedAt: markdownPayload,
+        changes: [{ area: markdownPayload, before: markdownPayload, after: markdownPayload }],
+      };
+
+      const rendered = renderGitHubMarkdown(renderMarkdown(report));
+
+      expect(rendered).not.toContain('<del>');
+      expect(rendered).not.toContain('href="https://example.invalid"');
+      expect(rendered).not.toContain('href="http://www.example.invalid"');
+      expect(rendered).not.toContain('href="mailto:analyst@example.invalid"');
+      expect(rendered).not.toContain('<img src="https://example.invalid/image.png"');
+      expect(rendered).not.toContain('>injected heading</h1>');
+      expect(rendered).not.toContain('>injected heading</h2>');
+    },
+  );
+
+  it('preserves inline-code display fidelity for special characters and edge cases', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.testedCheckoutSha = 'hash`value';
+    report.source.applicationSourceTreeSha256 = 'a``b```c';
+    report.source.actionSha = '`leading';
+    report.source.eventName = 'trailing`';
+    report.source.pullRequestHeadSha = 'line1\r\nline2';
+    report.source.pushedCommitSha = '';
+    report.source.baseBranch = '  spaced  ';
+    report.source.sourceBranch = 'release&fix';
+    report.desktop.uiEvidence.artifact = {
+      installerSha256: 'branch<test>',
+      installedExecutableSha256: null,
+    };
+    report.desktop.uiEvidence.source = {
+      installerApplicationTreeSha256: undefined,
+    };
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('- **Source branch:** `release&fix`');
+    expect(markdown).toContain('UI evidence installer SHA-256: `branch<test>`.');
+    expect(markdown).toContain('- **Tested checkout SHA:** ``hash`value``');
+    expect(markdown).toContain('- **Application source-tree SHA-256:** ````a``b```c````');
+    expect(markdown).toContain('- **GitHub action SHA:** `` `leading ``');
+    expect(markdown).toContain('- **GitHub Actions event:** `` trailing` ``');
+    expect(markdown).toContain('- **PR head SHA:** `line1 line2`');
+    expect(markdown).toContain('- **Pushed commit SHA:** ` `');
+    expect(markdown).toContain('- **Base branch:** `   spaced   `');
+    expect(markdown).toContain('- UI evidence installed executable SHA-256: `not available`.');
+    expect(markdown).toContain(
+      '- UI evidence installer application-tree SHA-256: `not available`.',
+    );
+  });
+
+  itIfGitHubMarkdownApi('renders inline-code values without entity corruption', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.testedCheckoutSha = 'release&fix';
+    report.source.sourceBranch = 'branch<test>';
+    report.source.baseBranch = 'hash`value';
+
+    const rendered = renderGitHubMarkdown(renderMarkdown(report));
+
+    expect(rendered).toContain('<code class="notranslate">release&amp;fix</code>');
+    expect(rendered).toContain('<code class="notranslate">branch&lt;test&gt;</code>');
+    expect(rendered).toContain('<code class="notranslate">hash`value</code>');
+    expect(rendered).not.toContain('&amp;amp;');
+    expect(rendered).not.toContain('&amp;lt;');
+  });
+
+  it('preserves diagnostic fidelity while escaping HTML-sensitive content', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.commands = [
+      {
+        name: 'lint',
+        command: 'npm run lint',
+        status: 'failed',
+        exitCode: 1,
+        durationMs: 200,
+        stdout: 'line 1\r\nline 2\ronly-cr',
+        stderr: `line 3\nline 4 & < > " ' </pre><svg onload=alert(1)>`,
+      },
+    ];
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain(
+      '<pre>line 1\nline 2\nonly-cr\nline 3\nline 4 &amp; &lt; &gt; &quot; &#39; &lt;/pre&gt;&lt;svg onload=alert(1)&gt;</pre>',
+    );
+    expect(markdown).not.toContain('</pre><svg onload=alert(1)>');
   });
 
   it('renders long, empty, and missing dynamic values without throwing or markdown injection', () => {

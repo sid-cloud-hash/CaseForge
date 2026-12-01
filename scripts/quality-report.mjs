@@ -1087,8 +1087,14 @@ export function buildQualityReport(input) {
 }
 
 function plainText(value, fallback = 'not available') {
-  const resolved = value === null || value === undefined ? fallback : String(value);
-  return resolved.replaceAll('\r', '');
+  return value === null || value === undefined ? fallback : String(value);
+}
+
+function normalizeLineEndings(value, replacement = '\n') {
+  return String(value)
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .replaceAll('\n', replacement);
 }
 
 function escapeHtml(value, fallback = 'not available') {
@@ -1100,8 +1106,31 @@ function escapeHtml(value, fallback = 'not available') {
     .replaceAll("'", '&#39;');
 }
 
+function neutralizeMarkdownAutolinks(value) {
+  const zeroWidthSpace = '\u200B';
+  return value
+    .replace(/\bhttps?:\/\/[^\s<)]+/gi, (match) => match.replace('://', `:${zeroWidthSpace}//`))
+    .replace(/\bwww\.[^\s<)]+/gi, (match) => match.replace('www.', `www${zeroWidthSpace}.`))
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, (match) =>
+      match.replace('@', `${zeroWidthSpace}@`),
+    );
+}
+
+function neutralizeMarkdownBlockStarts(value) {
+  return value
+    .replace(/(^|\n)([ \t]*)#+/g, (match, lineStart, indentation) => {
+      const count = match.length - lineStart.length - indentation.length;
+      return `${lineStart}${indentation}${'&#35;'.repeat(count)}`;
+    })
+    .replace(/(^|\n)([ \t]*)>(?=[ \t])/g, '$1$2&gt;')
+    .replace(/(^|\n)([ \t]*)([-+])(?=[ \t])/g, (_, lineStart, indentation, marker) => {
+      return `${lineStart}${indentation}${marker === '-' ? '&#45;' : '&#43;'}`;
+    })
+    .replace(/(^|\n)([ \t]*)(\d+)\.(?=[ \t])/g, '$1$2$3&#46;');
+}
+
 function escapeMarkdownText(value, fallback = 'not available') {
-  return escapeHtml(value, fallback)
+  const escaped = escapeHtml(normalizeLineEndings(plainText(value, fallback)))
     .replaceAll('\\', '\\\\')
     .replaceAll('|', '\\|')
     .replaceAll('`', '\\`')
@@ -1109,7 +1138,12 @@ function escapeMarkdownText(value, fallback = 'not available') {
     .replaceAll('_', '\\_')
     .replaceAll('[', '\\[')
     .replaceAll(']', '\\]')
-    .replaceAll('\n', '<br>');
+    .replaceAll('~', '\\~');
+
+  return neutralizeMarkdownAutolinks(neutralizeMarkdownBlockStarts(escaped)).replaceAll(
+    '\n',
+    '<br>',
+  );
 }
 
 function escapeMarkdownTableCell(value, fallback = 'not available') {
@@ -1117,12 +1151,20 @@ function escapeMarkdownTableCell(value, fallback = 'not available') {
 }
 
 function renderInlineCode(value, fallback = 'not available') {
-  const escaped = escapeHtml(plainText(value, fallback).replaceAll('\n', '<br>'));
-  const fences = escaped.match(/`+/g) ?? [];
+  const normalized = normalizeLineEndings(plainText(value, fallback), ' ');
+  const fences = normalized.match(/`+/g) ?? [];
   const maxFenceLength = fences.reduce((max, fence) => Math.max(max, fence.length), 0);
-  const delimiter = '`'.repeat(maxFenceLength + 1);
-  const needsPadding = escaped.startsWith('`') || escaped.endsWith('`');
-  return `${delimiter}${needsPadding ? ' ' : ''}${escaped}${needsPadding ? ' ' : ''}${delimiter}`;
+  const delimiter = '`'.repeat(Math.max(1, maxFenceLength + 1));
+  if (normalized.length === 0) {
+    return `${delimiter} ${delimiter}`;
+  }
+  const needsPadding =
+    normalized.startsWith('`') ||
+    normalized.endsWith('`') ||
+    /^\s/.test(normalized) ||
+    /\s$/.test(normalized);
+  const content = needsPadding ? ` ${normalized} ` : normalized;
+  return `${delimiter}${content}${delimiter}`;
 }
 
 const knownCommandStatuses = new Set(['passed', 'failed', 'unavailable']);
@@ -1136,7 +1178,7 @@ function normalizeDurationMs(value) {
 }
 
 function escapeDiagnostic(value) {
-  return escapeHtml(value, '');
+  return escapeHtml(normalizeLineEndings(plainText(value, '')), '');
 }
 
 function formatBytes(bytes) {
@@ -1240,7 +1282,7 @@ export function renderMarkdown(report) {
 - **Base branch:** ${renderInlineCode(report.source.baseBranch, 'not applicable')}
 - **Source branch:** ${renderInlineCode(report.source.sourceBranch, 'unavailable')}
 - **Working tree dirty:** ${escapeMarkdownText(workingTreeState)}
-- **Generated:** ${report.generatedAt}
+- **Generated:** ${escapeMarkdownText(report.generatedAt)}
 - **GitHub Actions run:** ${escapeMarkdownText(report.githubActionsRunUrl, 'not available for this run')}
 - **CI report artifact directory:** ${renderInlineCode(report.artifactDirectory)}
 
