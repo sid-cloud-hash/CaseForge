@@ -1172,9 +1172,15 @@ describe('runCommands', () => {
       "process.on('disconnect', () => { mark('disconnected'); });",
       "setInterval(() => { mark('alive'); }, 250);",
     ].join(' ');
+    // On Windows, Node places non-detached children in a kill-on-close job object, so the
+    // grandchild must break away and must not hold the root's output pipes to outlive it.
+    const grandchildOptions =
+      process.platform === 'win32'
+        ? { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }
+        : { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] };
     const childScript = [
       "const { spawn } = require('node:child_process');",
-      `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], { stdio: ['ignore', process.stdout, process.stderr, 'ipc'] });`,
+      `const child = spawn(process.execPath, ['-e', ${JSON.stringify(grandchildScript)}], ${JSON.stringify(grandchildOptions)});`,
       "child.once('error', (error) => {",
       "  console.error('grandchild-error=' + error.message);",
       '  process.exit(3);',
