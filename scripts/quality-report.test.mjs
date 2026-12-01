@@ -2628,6 +2628,150 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('Manual screen-reader review:** not verified');
     expect(markdown.toLowerCase()).toContain('no arbitrary numeric score is assigned.');
   });
+
+  it('escapes attacker-controlled HTML and markdown metacharacters across report contexts', () => {
+    const summaryPayload = '</summary><img src=x onerror=alert(1)>';
+    const prePayload = '</pre><svg onload=alert(1)>';
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.testedCheckoutSha = 'abc`def\nline2';
+    report.source.sourceBranch = summaryPayload;
+    report.source.identityStatus = summaryPayload;
+    report.source.identityReason = summaryPayload;
+    report.source.baseBranch = 'main|stable';
+    report.commands = [
+      {
+        name: 'lint',
+        command: summaryPayload,
+        status: summaryPayload,
+        exitCode: 2,
+        durationMs: 25,
+        timedOut: true,
+        timeoutMs: 1200,
+        orphanedProcessTree: true,
+        stdout: prePayload,
+        stderr: `& < > " ' \` | \\\nsecond line`,
+        error: '',
+        terminationError: '',
+      },
+    ];
+    report.tests.unit.suites = [
+      {
+        name: summaryPayload,
+        tests: [{ name: 'unit|name\\\n`tick', status: summaryPayload }],
+      },
+    ];
+    report.tests.e2e.tests = [
+      {
+        name: summaryPayload,
+        status: 'failed',
+        flaky: true,
+        attempts: [{ retry: 0, status: summaryPayload }],
+      },
+    ];
+    report.accessibility = {
+      status: 'available',
+      scans: [{ state: summaryPayload, violations: [{ impact: 'serious', id: summaryPayload }] }],
+      totals: { critical: 0, serious: 1, moderate: 0, minor: 0 },
+    };
+    report.desktop.installer = {
+      status: 'available',
+      filename: summaryPayload,
+      bytes: 42,
+      sha256: 'hash`one\nline',
+      signatureStatus: summaryPayload,
+      buildStatus: summaryPayload,
+      startupSmokeStatus: summaryPayload,
+    };
+    report.desktop.buildStatus = summaryPayload;
+    report.desktop.installerSmokeStatus = summaryPayload;
+    report.desktop.startupSmokeStatus = summaryPayload;
+    report.desktop.hostedUiSmokeStatus = summaryPayload;
+    report.desktop.ownerUiEvidenceStatus = summaryPayload;
+    report.desktop.rendererOfflineStatus = summaryPayload;
+    report.desktop.offlineStatus = summaryPayload;
+    report.desktop.uiEvidence = {
+      status: summaryPayload,
+      reason: summaryPayload,
+      artifact: {
+        installerSha256: 'installer`hash',
+        installedExecutableSha256: 'installed`hash',
+      },
+      source: { installerApplicationTreeSha256: 'tree`hash' },
+    };
+    report.privacy.status = summaryPayload;
+    report.privacy.evidenceTest = summaryPayload;
+    report.privacy.note = summaryPayload;
+    report.scorecard = [
+      {
+        area: summaryPayload,
+        status: summaryPayload,
+        evidence: 'before|after\\\nvalue',
+        remaining: summaryPayload,
+      },
+    ];
+    report.recommendations = [
+      {
+        priority: 'high',
+        recommendation: summaryPayload,
+        evidence: summaryPayload,
+      },
+    ];
+    report.manualChecks = [{ check: summaryPayload, status: summaryPayload }];
+    report.baselineComparison = {
+      status: summaryPayload,
+      baselineCommit: 'base`commit',
+      baselineCapturedAt: summaryPayload,
+      changes: [{ area: summaryPayload, before: 'before|value', after: 'after\\\nvalue' }],
+    };
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('<details><summary>');
+    expect(markdown).toContain('<pre>');
+    expect(markdown).not.toContain(summaryPayload);
+    expect(markdown).not.toContain(prePayload);
+    expect(markdown).toContain('&lt;/summary&gt;&lt;img src=x onerror=alert(1)&gt;');
+    expect(markdown).toContain('&lt;/pre&gt;&lt;svg onload=alert(1)&gt;');
+    expect(markdown).toContain('&amp; &lt; &gt; &quot; &#39; ` | \\');
+    expect(markdown).toContain('``abc`def&lt;br&gt;line2``');
+    expect(markdown).toContain('before\\|value');
+    expect(markdown).toContain('after\\\\<br>value');
+  });
+
+  it('renders long, empty, and missing dynamic values without throwing or markdown injection', () => {
+    const longValue = `prefix-${'x'.repeat(4096)}-|-\`-\\\\-\nline`;
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.testedCheckoutSha = null;
+    report.source.applicationSourceTreeSha256 = undefined;
+    report.source.baseBranch = null;
+    report.source.sourceBranch = undefined;
+    report.source.identityReason = '';
+    report.githubActionsRunUrl = null;
+    report.artifactDirectory = '';
+    report.commands = [
+      {
+        name: 'lint',
+        command: '',
+        status: 'failed',
+        exitCode: null,
+        durationMs: null,
+        stdout: '',
+        stderr: '',
+      },
+    ];
+    report.recommendations = [{ priority: 'medium', recommendation: longValue, evidence: '' }];
+    report.manualChecks = [{ check: longValue, status: '' }];
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('**Tested checkout SHA:** `unavailable`');
+    expect(markdown).toContain('**GitHub Actions run:** not available for this run');
+    expect(markdown).toContain('**Source branch:** `unavailable`');
+    expect(markdown).toContain(`${'x'.repeat(256)}`);
+    expect(markdown).toContain('\\|-\\`-\\\\\\\\-<br>line');
+  });
 });
 
 describe('generateQualityReport', () => {

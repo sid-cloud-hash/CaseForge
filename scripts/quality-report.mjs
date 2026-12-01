@@ -1086,11 +1086,57 @@ export function buildQualityReport(input) {
   return report;
 }
 
-function escapeMarkdown(value) {
-  return String(value ?? 'not available')
+function plainText(value, fallback = 'not available') {
+  const resolved = value === null || value === undefined ? fallback : String(value);
+  return resolved.replaceAll('\r', '');
+}
+
+function escapeHtml(value, fallback = 'not available') {
+  return plainText(value, fallback)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function escapeMarkdownText(value, fallback = 'not available') {
+  return escapeHtml(value, fallback)
+    .replaceAll('\\', '\\\\')
     .replaceAll('|', '\\|')
-    .replaceAll('\r', '')
+    .replaceAll('`', '\\`')
+    .replaceAll('*', '\\*')
+    .replaceAll('_', '\\_')
+    .replaceAll('[', '\\[')
+    .replaceAll(']', '\\]')
     .replaceAll('\n', '<br>');
+}
+
+function escapeMarkdownTableCell(value, fallback = 'not available') {
+  return escapeMarkdownText(value, fallback);
+}
+
+function renderInlineCode(value, fallback = 'not available') {
+  const escaped = escapeHtml(plainText(value, fallback).replaceAll('\n', '<br>'));
+  const fences = escaped.match(/`+/g) ?? [];
+  const maxFenceLength = fences.reduce((max, fence) => Math.max(max, fence.length), 0);
+  const delimiter = '`'.repeat(maxFenceLength + 1);
+  const needsPadding = escaped.startsWith('`') || escaped.endsWith('`');
+  return `${delimiter}${needsPadding ? ' ' : ''}${escaped}${needsPadding ? ' ' : ''}${delimiter}`;
+}
+
+const knownCommandStatuses = new Set(['passed', 'failed', 'unavailable']);
+
+function normalizeCommandStatus(status) {
+  return knownCommandStatuses.has(status) ? status : 'unknown';
+}
+
+function normalizeDurationMs(value) {
+  return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null;
+}
+
+function escapeDiagnostic(value) {
+  return escapeHtml(value, '');
 }
 
 function formatBytes(bytes) {
@@ -1103,12 +1149,16 @@ function commandDetails(report) {
       const diagnostic = [check.stdout, check.stderr, check.error, check.terminationError]
         .filter(Boolean)
         .join('\n');
-      const safeDiagnostic = diagnostic
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;');
+      const safeDiagnostic = escapeDiagnostic(diagnostic);
+      const commandLabel = escapeHtml(
+        plainText(check.command, 'unknown command').replaceAll('\n', ' '),
+      );
+      const status = escapeHtml(normalizeCommandStatus(check.status), 'unknown');
+      const timeoutMs = normalizeDurationMs(check.timeoutMs);
+      const exitCode = Number.isInteger(check.exitCode) ? String(check.exitCode) : 'unavailable';
+      const durationMs = normalizeDurationMs(check.durationMs);
       return [
-        `<details><summary>${escapeMarkdown(check.command)} — ${check.status}${check.timedOut ? ` (timed out after ${check.timeoutMs} ms)` : ''}${check.orphanedProcessTree ? ' (orphaned descendants detected)' : ''} (exit ${check.exitCode ?? 'unavailable'}, ${check.durationMs} ms)</summary>`,
+        `<details><summary>${commandLabel} — ${status}${check.timedOut ? ` (timed out after ${timeoutMs ?? 'unknown'} ms)` : ''}${check.orphanedProcessTree ? ' (orphaned descendants detected)' : ''} (exit ${exitCode}, ${durationMs ?? 'unknown'} ms)</summary>`,
         '',
         safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
         '',
@@ -1129,11 +1179,11 @@ export function renderMarkdown(report) {
             return `| ${type.toUpperCase()} | ${formatBytes(metric.bytes)} | ${formatBytes(metric.gzipBytes)} |`;
           })
           .join('\n')
-      : `Build assets unavailable: ${escapeMarkdown(report.performance.web.reason)}`;
+      : `Build assets unavailable: ${escapeMarkdownText(report.performance.web.reason)}`;
   const installer =
     report.desktop.installer.status === 'available'
-      ? `**${report.desktop.installer.filename}** — ${formatBytes(report.desktop.installer.bytes)}; SHA-256 \`${report.desktop.installer.sha256}\`; signature: ${escapeMarkdown(report.desktop.installer.signatureStatus)}; build: ${escapeMarkdown(report.desktop.installer.buildStatus)}; startup smoke: ${escapeMarkdown(report.desktop.installer.startupSmokeStatus)}.`
-      : `Unavailable: ${escapeMarkdown(report.desktop.installer.reason)}`;
+      ? `**${escapeMarkdownText(report.desktop.installer.filename)}** — ${formatBytes(report.desktop.installer.bytes)}; SHA-256 ${renderInlineCode(report.desktop.installer.sha256)}; signature: ${escapeMarkdownText(report.desktop.installer.signatureStatus)}; build: ${escapeMarkdownText(report.desktop.installer.buildStatus)}; startup smoke: ${escapeMarkdownText(report.desktop.installer.startupSmokeStatus)}.`
+      : `Unavailable: ${escapeMarkdownText(report.desktop.installer.reason)}`;
   const accessibility =
     report.accessibility.status === 'available'
       ? [
@@ -1141,30 +1191,36 @@ export function renderMarkdown(report) {
           '',
           ...report.accessibility.scans.map(
             (scan) =>
-              `- **${escapeMarkdown(scan.state)}:** ${scan.violations.length} violations${scan.violations.length ? ` (${scan.violations.map((violation) => `${violation.impact}: ${violation.id}`).join(', ')})` : ''}.`,
+              `- **${escapeMarkdownText(scan.state)}:** ${scan.violations.length} violations${scan.violations.length ? ` (${scan.violations.map((violation) => `${escapeMarkdownText(violation.impact)}: ${escapeMarkdownText(violation.id)}`).join(', ')})` : ''}.`,
           ),
         ].join('\n')
-      : `Automated accessibility results unavailable: ${escapeMarkdown(report.accessibility.reason)}`;
+      : `Automated accessibility results unavailable: ${escapeMarkdownText(report.accessibility.reason)}`;
   const scorecard = report.scorecard
     .map(
       (entry) =>
-        `| ${escapeMarkdown(entry.area)} | ${escapeMarkdown(entry.status)} | ${escapeMarkdown(entry.evidence)} | ${escapeMarkdown(entry.remaining)} |`,
+        `| ${escapeMarkdownTableCell(entry.area)} | ${escapeMarkdownTableCell(entry.status)} | ${escapeMarkdownTableCell(entry.evidence)} | ${escapeMarkdownTableCell(entry.remaining)} |`,
     )
     .join('\n');
   const recommendations = report.recommendations
     .map(
       (entry, index) =>
-        `${index + 1}. **${entry.priority.toUpperCase()} — ${escapeMarkdown(entry.recommendation)}** ${escapeMarkdown(entry.evidence)}`,
+        `${index + 1}. **${entry.priority.toUpperCase()} — ${escapeMarkdownText(entry.recommendation)}** ${escapeMarkdownText(entry.evidence)}`,
     )
     .join('\n');
   const changes = report.baselineComparison.changes.length
     ? report.baselineComparison.changes
         .map(
           (change) =>
-            `| ${escapeMarkdown(change.area)} | ${escapeMarkdown(change.before)} | ${escapeMarkdown(change.after)} |`,
+            `| ${escapeMarkdownTableCell(change.area)} | ${escapeMarkdownTableCell(change.before)} | ${escapeMarkdownTableCell(change.after)} |`,
         )
         .join('\n')
-    : `No comparable changes recorded: ${escapeMarkdown(report.baselineComparison.reason ?? report.baselineComparison.status)}.`;
+    : `No comparable changes recorded: ${escapeMarkdownText(report.baselineComparison.reason ?? report.baselineComparison.status)}.`;
+  const workingTreeState =
+    report.source.dirty === null
+      ? 'not verified'
+      : report.source.dirty
+        ? `yes (${report.source.dirtyPathCount ?? 'unknown'} paths)`
+        : 'no';
 
   return `# CaseForge Quality Evaluation
 
@@ -1172,29 +1228,29 @@ export function renderMarkdown(report) {
 
 - **Evaluation:** ${report.status.toUpperCase()}
 - **Automated checks:** ${report.automationStatus.toUpperCase()}
-- **Release readiness:** ${report.releaseReadiness.status.toUpperCase()} — ${escapeMarkdown(report.releaseReadiness.reason)}
-- **Tested checkout SHA:** \`${report.source.testedCheckoutSha ?? 'unavailable'}\`
-- **Application source-tree SHA-256:** \`${report.source.applicationSourceTreeSha256 ?? 'unavailable'}\`
-- **GitHub action SHA:** \`${report.source.actionSha ?? 'not available'}\`
-- **GitHub Actions event:** \`${report.source.eventName ?? 'not available'}\`
-- **PR head SHA:** \`${report.source.pullRequestHeadSha ?? 'not applicable'}\`
-- **Pushed commit SHA:** \`${report.source.pushedCommitSha ?? 'not applicable'}\`
-- **CI source identity:** ${report.source.identityStatus ?? 'not verified'}
-- **Source identity evidence:** ${escapeMarkdown(report.source.identityReason ?? 'not provided')}
-- **Base branch:** \`${report.source.baseBranch ?? 'not applicable'}\`
-- **Source branch:** \`${report.source.sourceBranch ?? 'unavailable'}\`
-- **Working tree dirty:** ${report.source.dirty === null ? 'not verified' : report.source.dirty ? `yes (${report.source.dirtyPathCount ?? 'unknown'} paths)` : 'no'}
+- **Release readiness:** ${report.releaseReadiness.status.toUpperCase()} — ${escapeMarkdownText(report.releaseReadiness.reason)}
+- **Tested checkout SHA:** ${renderInlineCode(report.source.testedCheckoutSha, 'unavailable')}
+- **Application source-tree SHA-256:** ${renderInlineCode(report.source.applicationSourceTreeSha256, 'unavailable')}
+- **GitHub action SHA:** ${renderInlineCode(report.source.actionSha, 'not available')}
+- **GitHub Actions event:** ${renderInlineCode(report.source.eventName, 'not available')}
+- **PR head SHA:** ${renderInlineCode(report.source.pullRequestHeadSha, 'not applicable')}
+- **Pushed commit SHA:** ${renderInlineCode(report.source.pushedCommitSha, 'not applicable')}
+- **CI source identity:** ${escapeMarkdownText(report.source.identityStatus, 'not verified')}
+- **Source identity evidence:** ${escapeMarkdownText(report.source.identityReason, 'not provided')}
+- **Base branch:** ${renderInlineCode(report.source.baseBranch, 'not applicable')}
+- **Source branch:** ${renderInlineCode(report.source.sourceBranch, 'unavailable')}
+- **Working tree dirty:** ${escapeMarkdownText(workingTreeState)}
 - **Generated:** ${report.generatedAt}
-- **GitHub Actions run:** ${report.githubActionsRunUrl ?? 'not available for this run'}
-- **CI report artifact directory:** \`${report.artifactDirectory}\`
+- **GitHub Actions run:** ${escapeMarkdownText(report.githubActionsRunUrl, 'not available for this run')}
+- **CI report artifact directory:** ${renderInlineCode(report.artifactDirectory)}
 
 ## Functional verification
 
-- Unit/component: ${unit?.status ?? 'unavailable'} — ${unit?.passed ?? 0}/${unit?.total ?? 'unknown'} passed, ${unit?.failed ?? 'unknown'} failed, ${unit?.skipped ?? 'unknown'} skipped across ${unit?.suites?.length ?? 'unknown'} suites.
-- Unit suites and test names: ${unit?.suites?.map((suite) => `${escapeMarkdown(suite.name)}: ${suite.tests.map((test) => `${escapeMarkdown(test.name)} (${test.status})`).join(', ')}`).join('; ') ?? 'unavailable'}.
-- Browser E2E: ${e2e?.status ?? 'unavailable'} — ${e2e?.passed ?? 0}/${e2e?.total ?? 'unknown'} passed, ${e2e?.failed ?? 'unknown'} failed, ${e2e?.skipped ?? 'unknown'} skipped; ${e2e?.flaky ?? 'unknown'} flaky.
-- Browser test names and retry history: ${e2e?.tests?.map((test) => `${escapeMarkdown(test.name)} (${test.status}${test.flaky ? `; flaky retries: ${test.attempts?.map((attempt) => `retry ${attempt.retry}: ${attempt.status}`).join(', ')}` : ''})`).join('; ') ?? 'unavailable'}.
-- Build command: ${commandStatus(report.commands, 'build')}; duration ${report.performance.buildDurationMs ?? 'unavailable'} ms.
+- Unit/component: ${escapeMarkdownText(unit?.status, 'unavailable')} — ${unit?.passed ?? 0}/${unit?.total ?? 'unknown'} passed, ${unit?.failed ?? 'unknown'} failed, ${unit?.skipped ?? 'unknown'} skipped across ${unit?.suites?.length ?? 'unknown'} suites.
+- Unit suites and test names: ${unit?.suites?.map((suite) => `${escapeMarkdownText(suite.name)}: ${suite.tests.map((test) => `${escapeMarkdownText(test.name)} (${escapeMarkdownText(test.status)})`).join(', ')}`).join('; ') ?? 'unavailable'}.
+- Browser E2E: ${escapeMarkdownText(e2e?.status, 'unavailable')} — ${e2e?.passed ?? 0}/${e2e?.total ?? 'unknown'} passed, ${e2e?.failed ?? 'unknown'} failed, ${e2e?.skipped ?? 'unknown'} skipped; ${e2e?.flaky ?? 'unknown'} flaky.
+- Browser test names and retry history: ${e2e?.tests?.map((test) => `${escapeMarkdownText(test.name)} (${escapeMarkdownText(test.status)}${test.flaky ? `; flaky retries: ${test.attempts?.map((attempt) => `retry ${attempt.retry}: ${escapeMarkdownText(attempt.status)}`).join(', ')}` : ''})`).join('; ') ?? 'unavailable'}.
+- Build command: ${escapeMarkdownText(commandStatus(report.commands, 'build'))}; duration ${report.performance.buildDurationMs ?? 'unavailable'} ms.
 
 ## Accessibility
 
@@ -1204,9 +1260,9 @@ Automated axe checks are not a WCAG conformance claim. Manual screen-reader revi
 
 ## Security and dependencies
 
-- Full \`npm audit\`: ${commandStatus(report.commands, 'audit')}.
-- Production \`npm audit --omit=dev\`: ${commandStatus(report.commands, 'audit-production')}.
-- Privacy journey: ${report.privacy.status} (test: ${escapeMarkdown(report.privacy.evidenceTest)}).
+- Full \`npm audit\`: ${escapeMarkdownText(commandStatus(report.commands, 'audit'))}.
+- Production \`npm audit --omit=dev\`: ${escapeMarkdownText(commandStatus(report.commands, 'audit-production'))}.
+- Privacy journey: ${escapeMarkdownText(report.privacy.status)} (test: ${escapeMarkdownText(report.privacy.evidenceTest)}).
 - No learner report/answer upload or persistence is added by this quality tooling.
 
 ## Application performance
@@ -1220,23 +1276,23 @@ No runtime performance budget is asserted; the report records byte measurements 
 ## Desktop reliability
 
 - Installer: ${installer}
-- Desktop build status supplied by workflow: ${escapeMarkdown(report.desktop.buildStatus)}.
-- Installer install/startup workflow status: ${escapeMarkdown(report.desktop.installerSmokeStatus)}.
+- Desktop build status supplied by workflow: ${escapeMarkdownText(report.desktop.buildStatus)}.
+- Installer install/startup workflow status: ${escapeMarkdownText(report.desktop.installerSmokeStatus)}.
 - Desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.
-- Startup smoke status supplied by workflow: ${escapeMarkdown(report.desktop.startupSmokeStatus)}.
-- Hosted installed WebView2 UI smoke: ${escapeMarkdown(report.desktop.hostedUiSmokeStatus)}.
-- Owner-run installed UI evidence: ${escapeMarkdown(report.desktop.ownerUiEvidenceStatus)}.
-- Hash-bound UI evidence validation: ${escapeMarkdown(report.desktop.uiEvidence.status)}${report.desktop.uiEvidence.reason ? ` — ${escapeMarkdown(report.desktop.uiEvidence.reason)}` : ''}.
-- UI evidence installer SHA-256: \`${report.desktop.uiEvidence.artifact?.installerSha256 ?? 'not available'}\`.
-- UI evidence installed executable SHA-256: \`${report.desktop.uiEvidence.artifact?.installedExecutableSha256 ?? 'not available'}\`.
-- UI evidence installer application-tree SHA-256: \`${report.desktop.uiEvidence.source?.installerApplicationTreeSha256 ?? 'not available'}\`.
-- Renderer offline-emulation status: ${escapeMarkdown(report.desktop.rendererOfflineStatus)}.
-- Owner OS-level offline check: ${escapeMarkdown(report.desktop.offlineStatus)}.
+- Startup smoke status supplied by workflow: ${escapeMarkdownText(report.desktop.startupSmokeStatus)}.
+- Hosted installed WebView2 UI smoke: ${escapeMarkdownText(report.desktop.hostedUiSmokeStatus)}.
+- Owner-run installed UI evidence: ${escapeMarkdownText(report.desktop.ownerUiEvidenceStatus)}.
+- Hash-bound UI evidence validation: ${escapeMarkdownText(report.desktop.uiEvidence.status)}${report.desktop.uiEvidence.reason ? ` — ${escapeMarkdownText(report.desktop.uiEvidence.reason)}` : ''}.
+- UI evidence installer SHA-256: ${renderInlineCode(report.desktop.uiEvidence.artifact?.installerSha256, 'not available')}.
+- UI evidence installed executable SHA-256: ${renderInlineCode(report.desktop.uiEvidence.artifact?.installedExecutableSha256, 'not available')}.
+- UI evidence installer application-tree SHA-256: ${renderInlineCode(report.desktop.uiEvidence.source?.installerApplicationTreeSha256, 'not available')}.
+- Renderer offline-emulation status: ${escapeMarkdownText(report.desktop.rendererOfflineStatus)}.
+- Owner OS-level offline check: ${escapeMarkdownText(report.desktop.offlineStatus)}.
 - The installed UI smoke uses Tauri's documented W3C WebDriver route and the installed executable. Evidence is emitted only after all assertions and cleanup pass, and the report re-hashes the installer and installed executable while validating their application-source-tree and run metadata. Owner evidence is distinct from hosted UI execution. The smoke checks WebView resource-timing entries for external HTTP(S) origins; this is not comprehensive network monitoring or OS-level isolation. The WebView2 bootstrapper may need network access during first install. Renderer offline emulation is not performed by this workflow.
 
 ## Privacy
 
-${escapeMarkdown(report.privacy.note)} The E2E result is listed above; no learner content is transmitted by the report runner.
+${escapeMarkdownText(report.privacy.note)} The E2E result is listed above; no learner content is transmitted by the report runner.
 
 ## Quality scorecard
 
@@ -1248,7 +1304,7 @@ ${scorecard}
 
 ## Outstanding limitations
 
-${report.manualChecks.map((check) => `- **${escapeMarkdown(check.check)}:** ${escapeMarkdown(check.status)}.`).join('\n')}
+${report.manualChecks.map((check) => `- **${escapeMarkdownText(check.check)}:** ${escapeMarkdownText(check.status)}.`).join('\n')}
 
 ## Improvement recommendations
 
@@ -1256,7 +1312,7 @@ ${recommendations}
 
 ## Baseline comparison
 
-Comparison status: **${report.baselineComparison.status}**. Baseline commit: \`${report.baselineComparison.baselineCommit ?? 'not available'}\`; captured: ${report.baselineComparison.baselineCapturedAt ?? 'not available'}.
+Comparison status: **${escapeMarkdownText(report.baselineComparison.status)}**. Baseline commit: ${renderInlineCode(report.baselineComparison.baselineCommit, 'not available')}; captured: ${escapeMarkdownText(report.baselineComparison.baselineCapturedAt, 'not available')}.
 
 | Measurement | Before | After |
 |---|---:|---:|
