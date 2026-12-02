@@ -475,7 +475,7 @@ async function readJsonReport(path, parser) {
 }
 
 function commandStatus(checks, name) {
-  return checks.find((check) => check.name === name)?.status ?? 'unavailable';
+  return normalizeCommandStatus(checks.find((check) => check.name === name)?.status);
 }
 
 function testNamed(tests, fragment) {
@@ -1107,12 +1107,11 @@ function escapeHtml(value, fallback = 'not available') {
 }
 
 function neutralizeMarkdownAutolinks(value) {
-  const zeroWidthSpace = '\u200B';
   return value
-    .replace(/\bhttps?:\/\/[^\s<)]+/gi, (match) => match.replace('://', `:${zeroWidthSpace}//`))
-    .replace(/\bwww\.[^\s<)]+/gi, (match) => match.replace('www.', `www${zeroWidthSpace}.`))
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, (match) =>
-      match.replace('@', `${zeroWidthSpace}@`),
+    .replace(/\bhttps?:\/\/[^\s<)]+/gi, (match) => match.replace(':', '\\:'))
+    .replace(/\bwww\.[^\s<)]+/gi, (match) => match.replace('.', '\\.'))
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z0-9-]{1,63}\b/gi, (match) =>
+      renderInlineCode(match, match),
     );
 }
 
@@ -1156,25 +1155,71 @@ function renderInlineCode(value, fallback = 'not available') {
   const maxFenceLength = fences.reduce((max, fence) => Math.max(max, fence.length), 0);
   const delimiter = '`'.repeat(Math.max(1, maxFenceLength + 1));
   if (normalized.length === 0) {
-    return `${delimiter} ${delimiter}`;
+    return `${delimiter}${delimiter}`;
   }
+  const allWhitespace = /^\s+$/.test(normalized);
   const needsPadding =
     normalized.startsWith('`') ||
     normalized.endsWith('`') ||
-    /^\s/.test(normalized) ||
-    /\s$/.test(normalized);
+    ((/^\s/.test(normalized) || /\s$/.test(normalized)) && !allWhitespace);
   const content = needsPadding ? ` ${normalized} ` : normalized;
   return `${delimiter}${content}${delimiter}`;
 }
 
 const knownCommandStatuses = new Set(['passed', 'failed', 'unavailable']);
+const knownEvaluationStatuses = new Set(['passed', 'failed', 'incomplete', 'unavailable']);
+const knownReleaseStatuses = new Set(['blocked', 'passed', 'failed', 'incomplete', 'unavailable']);
+const knownSummaryStatuses = new Set([
+  'available',
+  'passed',
+  'failed',
+  'incomplete',
+  'unavailable',
+  'skipped',
+  'unknown',
+]);
+const knownRecommendationPriorities = new Set(['critical', 'high', 'medium', 'low']);
 
 function normalizeCommandStatus(status) {
-  return knownCommandStatuses.has(status) ? status : 'unknown';
+  return knownCommandStatuses.has(status) ? status : 'unavailable';
 }
 
 function normalizeDurationMs(value) {
   return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null;
+}
+
+function toNonNegativeInteger(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function toNonNegativeNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function normalizeLabel(value, allowed, fallback = 'unknown') {
+  if (typeof value !== 'string') return fallback;
+  const normalized = value.trim().toLowerCase();
+  return allowed.has(normalized) ? normalized : fallback;
+}
+
+function formatCount(value, fallback = 'unknown') {
+  const normalized = toNonNegativeInteger(value);
+  return normalized === null ? fallback : String(normalized);
+}
+
+function formatDecimal(value, fallback = 'unavailable', decimals = 2) {
+  const normalized = toNonNegativeNumber(value);
+  if (normalized === null) return fallback;
+  if (Number.isSafeInteger(normalized)) return String(normalized);
+  return normalized.toFixed(decimals).replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, '$1');
+}
+
+function normalizeStatusLabel(value) {
+  return normalizeLabel(value, knownSummaryStatuses, 'unavailable');
+}
+
+function normalizeRecommendationPriority(value) {
+  return normalizeLabel(value, knownRecommendationPriorities, 'unknown');
 }
 
 function escapeDiagnostic(value) {
@@ -1182,7 +1227,8 @@ function escapeDiagnostic(value) {
 }
 
 function formatBytes(bytes) {
-  return `${bytes.toLocaleString('en-US')} bytes`;
+  const normalized = toNonNegativeInteger(bytes);
+  return normalized === null ? 'unavailable' : `${normalized.toLocaleString('en-US')} bytes`;
 }
 
 function commandDetails(report) {
@@ -1213,64 +1259,97 @@ function commandDetails(report) {
 export function renderMarkdown(report) {
   const unit = report.tests.unit;
   const e2e = report.tests.e2e;
+  const unitSuites = Array.isArray(unit?.suites) ? unit.suites : null;
+  const e2eTests = Array.isArray(e2e?.tests) ? e2e.tests : null;
+  const accessibilityScans = Array.isArray(report.accessibility?.scans)
+    ? report.accessibility.scans
+    : [];
+  const accessibilityTotals = {
+    critical: formatCount(report.accessibility?.totals?.critical),
+    serious: formatCount(report.accessibility?.totals?.serious),
+    moderate: formatCount(report.accessibility?.totals?.moderate),
+    minor: formatCount(report.accessibility?.totals?.minor),
+  };
+  const baselineChanges = Array.isArray(report.baselineComparison?.changes)
+    ? report.baselineComparison.changes
+    : [];
+  const scorecardEntries = Array.isArray(report.scorecard) ? report.scorecard : [];
+  const recommendationEntries = Array.isArray(report.recommendations) ? report.recommendations : [];
+  const manualChecks = Array.isArray(report.manualChecks) ? report.manualChecks : [];
+  const dirtyPathCount = formatCount(report.source?.dirtyPathCount, 'unknown');
+  const evaluationStatus = normalizeLabel(
+    report.status,
+    knownEvaluationStatuses,
+    'unknown',
+  ).toUpperCase();
+  const automationStatus = normalizeLabel(
+    report.automationStatus,
+    knownEvaluationStatuses,
+    'unknown',
+  ).toUpperCase();
+  const releaseStatus = normalizeLabel(
+    report.releaseReadiness?.status,
+    knownReleaseStatuses,
+    'unknown',
+  ).toUpperCase();
   const assets =
-    report.performance.web.status === 'available'
+    report.performance?.web?.status === 'available'
       ? ['html', 'css', 'js']
           .map((type) => {
-            const metric = report.performance.web.totals[type];
+            const metric = report.performance.web?.totals?.[type] ?? {};
             return `| ${type.toUpperCase()} | ${formatBytes(metric.bytes)} | ${formatBytes(metric.gzipBytes)} |`;
           })
           .join('\n')
-      : `Build assets unavailable: ${escapeMarkdownText(report.performance.web.reason)}`;
+      : `Build assets unavailable: ${escapeMarkdownText(report.performance?.web?.reason)}`;
   const installer =
-    report.desktop.installer.status === 'available'
+    report.desktop?.installer?.status === 'available'
       ? `**${escapeMarkdownText(report.desktop.installer.filename)}** — ${formatBytes(report.desktop.installer.bytes)}; SHA-256 ${renderInlineCode(report.desktop.installer.sha256)}; signature: ${escapeMarkdownText(report.desktop.installer.signatureStatus)}; build: ${escapeMarkdownText(report.desktop.installer.buildStatus)}; startup smoke: ${escapeMarkdownText(report.desktop.installer.startupSmokeStatus)}.`
-      : `Unavailable: ${escapeMarkdownText(report.desktop.installer.reason)}`;
+      : `Unavailable: ${escapeMarkdownText(report.desktop?.installer?.reason)}`;
   const accessibility =
-    report.accessibility.status === 'available'
+    report.accessibility?.status === 'available'
       ? [
-          `Automated axe scan totals: **${report.accessibility.totals.critical} critical**, **${report.accessibility.totals.serious} serious**, **${report.accessibility.totals.moderate} moderate**, **${report.accessibility.totals.minor} minor** across ${report.accessibility.scans.length} states.`,
+          `Automated axe scan totals: **${accessibilityTotals.critical} critical**, **${accessibilityTotals.serious} serious**, **${accessibilityTotals.moderate} moderate**, **${accessibilityTotals.minor} minor** across ${formatCount(accessibilityScans.length, '0')} states.`,
           '',
-          ...report.accessibility.scans.map(
-            (scan) =>
-              `- **${escapeMarkdownText(scan.state)}:** ${scan.violations.length} violations${scan.violations.length ? ` (${scan.violations.map((violation) => `${escapeMarkdownText(violation.impact)}: ${escapeMarkdownText(violation.id)}`).join(', ')})` : ''}.`,
-          ),
+          ...accessibilityScans.map((scan) => {
+            const violations = Array.isArray(scan?.violations) ? scan.violations : [];
+            return `- **${escapeMarkdownText(scan?.state)}:** ${formatCount(violations.length, '0')} violations${violations.length ? ` (${violations.map((violation) => `${escapeMarkdownText(violation?.impact)}: ${escapeMarkdownText(violation?.id)}`).join(', ')})` : ''}.`;
+          }),
         ].join('\n')
-      : `Automated accessibility results unavailable: ${escapeMarkdownText(report.accessibility.reason)}`;
-  const scorecard = report.scorecard
+      : `Automated accessibility results unavailable: ${escapeMarkdownText(report.accessibility?.reason)}`;
+  const scorecard = scorecardEntries
     .map(
       (entry) =>
         `| ${escapeMarkdownTableCell(entry.area)} | ${escapeMarkdownTableCell(entry.status)} | ${escapeMarkdownTableCell(entry.evidence)} | ${escapeMarkdownTableCell(entry.remaining)} |`,
     )
     .join('\n');
-  const recommendations = report.recommendations
+  const recommendations = recommendationEntries
     .map(
       (entry, index) =>
-        `${index + 1}. **${entry.priority.toUpperCase()} — ${escapeMarkdownText(entry.recommendation)}** ${escapeMarkdownText(entry.evidence)}`,
+        `${index + 1}. **${normalizeRecommendationPriority(entry.priority).toUpperCase()} — ${escapeMarkdownText(entry.recommendation)}** ${escapeMarkdownText(entry.evidence)}`,
     )
     .join('\n');
-  const changes = report.baselineComparison.changes.length
-    ? report.baselineComparison.changes
+  const changes = baselineChanges.length
+    ? baselineChanges
         .map(
           (change) =>
             `| ${escapeMarkdownTableCell(change.area)} | ${escapeMarkdownTableCell(change.before)} | ${escapeMarkdownTableCell(change.after)} |`,
         )
         .join('\n')
-    : `No comparable changes recorded: ${escapeMarkdownText(report.baselineComparison.reason ?? report.baselineComparison.status)}.`;
+    : `No comparable changes recorded: ${escapeMarkdownText(report.baselineComparison?.reason ?? report.baselineComparison?.status)}.`;
   const workingTreeState =
-    report.source.dirty === null
+    report.source?.dirty === null
       ? 'not verified'
-      : report.source.dirty
-        ? `yes (${report.source.dirtyPathCount ?? 'unknown'} paths)`
+      : report.source?.dirty
+        ? `yes (${dirtyPathCount} paths)`
         : 'no';
 
   return `# CaseForge Quality Evaluation
 
 ## Executive status
 
-- **Evaluation:** ${report.status.toUpperCase()}
-- **Automated checks:** ${report.automationStatus.toUpperCase()}
-- **Release readiness:** ${report.releaseReadiness.status.toUpperCase()} — ${escapeMarkdownText(report.releaseReadiness.reason)}
+- **Evaluation:** ${evaluationStatus}
+- **Automated checks:** ${automationStatus}
+- **Release readiness:** ${releaseStatus} — ${escapeMarkdownText(report.releaseReadiness?.reason)}
 - **Tested checkout SHA:** ${renderInlineCode(report.source.testedCheckoutSha, 'unavailable')}
 - **Application source-tree SHA-256:** ${renderInlineCode(report.source.applicationSourceTreeSha256, 'unavailable')}
 - **GitHub action SHA:** ${renderInlineCode(report.source.actionSha, 'not available')}
@@ -1288,11 +1367,11 @@ export function renderMarkdown(report) {
 
 ## Functional verification
 
-- Unit/component: ${escapeMarkdownText(unit?.status, 'unavailable')} — ${unit?.passed ?? 0}/${unit?.total ?? 'unknown'} passed, ${unit?.failed ?? 'unknown'} failed, ${unit?.skipped ?? 'unknown'} skipped across ${unit?.suites?.length ?? 'unknown'} suites.
-- Unit suites and test names: ${unit?.suites?.map((suite) => `${escapeMarkdownText(suite.name)}: ${suite.tests.map((test) => `${escapeMarkdownText(test.name)} (${escapeMarkdownText(test.status)})`).join(', ')}`).join('; ') ?? 'unavailable'}.
-- Browser E2E: ${escapeMarkdownText(e2e?.status, 'unavailable')} — ${e2e?.passed ?? 0}/${e2e?.total ?? 'unknown'} passed, ${e2e?.failed ?? 'unknown'} failed, ${e2e?.skipped ?? 'unknown'} skipped; ${e2e?.flaky ?? 'unknown'} flaky.
-- Browser test names and retry history: ${e2e?.tests?.map((test) => `${escapeMarkdownText(test.name)} (${escapeMarkdownText(test.status)}${test.flaky ? `; flaky retries: ${test.attempts?.map((attempt) => `retry ${attempt.retry}: ${escapeMarkdownText(attempt.status)}`).join(', ')}` : ''})`).join('; ') ?? 'unavailable'}.
-- Build command: ${escapeMarkdownText(commandStatus(report.commands, 'build'))}; duration ${report.performance.buildDurationMs ?? 'unavailable'} ms.
+- Unit/component: ${escapeMarkdownText(normalizeStatusLabel(unit?.status))} — ${formatCount(unit?.passed, 'unknown')}/${formatCount(unit?.total, 'unknown')} passed, ${formatCount(unit?.failed, 'unknown')} failed, ${formatCount(unit?.skipped, 'unknown')} skipped across ${formatCount(unitSuites?.length, 'unknown')} suites.
+- Unit suites and test names: ${unitSuites?.map((suite) => `${escapeMarkdownText(suite?.name)}: ${Array.isArray(suite?.tests) ? suite.tests.map((test) => `${escapeMarkdownText(test?.name)} (${escapeMarkdownText(normalizeStatusLabel(test?.status))})`).join(', ') : 'no tests'}`).join('; ') ?? 'unavailable'}.
+- Browser E2E: ${escapeMarkdownText(normalizeStatusLabel(e2e?.status))} — ${formatCount(e2e?.passed, 'unknown')}/${formatCount(e2e?.total, 'unknown')} passed, ${formatCount(e2e?.failed, 'unknown')} failed, ${formatCount(e2e?.skipped, 'unknown')} skipped; ${formatCount(e2e?.flaky, 'unknown')} flaky.
+- Browser test names and retry history: ${e2eTests?.map((test) => `${escapeMarkdownText(test?.name)} (${escapeMarkdownText(normalizeStatusLabel(test?.status))}${test?.flaky ? `; flaky retries: ${Array.isArray(test?.attempts) ? test.attempts.map((attempt) => `retry ${formatCount(attempt?.retry, 'unknown')}: ${escapeMarkdownText(normalizeStatusLabel(attempt?.status))}`).join(', ') : 'unknown'}` : ''})`).join('; ') ?? 'unavailable'}.
+- Build command: ${escapeMarkdownText(commandStatus(report.commands, 'build'))}; duration ${formatDecimal(report.performance?.buildDurationMs, 'unavailable')} ms.
 
 ## Accessibility
 
@@ -1320,7 +1399,7 @@ No runtime performance budget is asserted; the report records byte measurements 
 - Installer: ${installer}
 - Desktop build status supplied by workflow: ${escapeMarkdownText(report.desktop.buildStatus)}.
 - Installer install/startup workflow status: ${escapeMarkdownText(report.desktop.installerSmokeStatus)}.
-- Desktop installer build duration: ${report.performance.desktopBuildDurationMs ?? 'unavailable'} ms.
+- Desktop installer build duration: ${formatDecimal(report.performance?.desktopBuildDurationMs, 'unavailable')} ms.
 - Startup smoke status supplied by workflow: ${escapeMarkdownText(report.desktop.startupSmokeStatus)}.
 - Hosted installed WebView2 UI smoke: ${escapeMarkdownText(report.desktop.hostedUiSmokeStatus)}.
 - Owner-run installed UI evidence: ${escapeMarkdownText(report.desktop.ownerUiEvidenceStatus)}.
@@ -1346,7 +1425,7 @@ ${scorecard}
 
 ## Outstanding limitations
 
-${report.manualChecks.map((check) => `- **${escapeMarkdownText(check.check)}:** ${escapeMarkdownText(check.status)}.`).join('\n')}
+${manualChecks.map((check) => `- **${escapeMarkdownText(check?.check)}:** ${escapeMarkdownText(check?.status)}.`).join('\n')}
 
 ## Improvement recommendations
 
@@ -1354,7 +1433,7 @@ ${recommendations}
 
 ## Baseline comparison
 
-Comparison status: **${escapeMarkdownText(report.baselineComparison.status)}**. Baseline commit: ${renderInlineCode(report.baselineComparison.baselineCommit, 'not available')}; captured: ${escapeMarkdownText(report.baselineComparison.baselineCapturedAt, 'not available')}.
+Comparison status: **${escapeMarkdownText(report.baselineComparison?.status)}**. Baseline commit: ${renderInlineCode(report.baselineComparison?.baselineCommit, 'not available')}; captured: ${escapeMarkdownText(report.baselineComparison?.baselineCapturedAt, 'not available')}.
 
 | Measurement | Before | After |
 |---|---:|---:|

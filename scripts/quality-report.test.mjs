@@ -49,7 +49,8 @@ function githubMarkdownApiAvailable() {
   }
 }
 
-const itIfGitHubMarkdownApi = githubMarkdownApiAvailable() ? it : it.skip;
+const gfmIntegrationEnabled = process.env.CASEFORGE_GFM_INTEGRATION === 'true';
+const itIfGitHubMarkdownApi = gfmIntegrationEnabled && githubMarkdownApiAvailable() ? it : it.skip;
 
 function runFixtureGit(directory, args, options = {}) {
   return execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
@@ -2761,10 +2762,9 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('after\\\\<br>value');
   });
 
-  it('neutralizes GFM formatting and auto-linkification for dynamic values', () => {
-    const zeroWidthSpace = '\u200B';
+  it('neutralizes GFM formatting and autolinks without inserting zero-width characters', () => {
     const markdownPayload =
-      '~~pass~~ https://example.invalid www.example.invalid analyst@example.invalid [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
+      '~~pass~~ https://example.invalid https://example.invalid/path?a=1&b=2 www.example.invalid user@example.c user@example.com user@a.b analyst+case@example.org [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
     const report = buildQualityReport(validQualityReportInput({ baseline: null }));
 
     report.generatedAt = markdownPayload;
@@ -2799,54 +2799,71 @@ describe('renderMarkdown', () => {
     const markdown = renderMarkdown(report);
 
     expect(markdown).toContain('\\~\\~pass\\~\\~');
-    expect(markdown).toContain(`https:${zeroWidthSpace}//example.invalid`);
-    expect(markdown).toContain(`www${zeroWidthSpace}.example.invalid`);
-    expect(markdown).toContain(`analyst${zeroWidthSpace}@example.invalid`);
-    expect(markdown).toContain(`\\[click\\](https:${zeroWidthSpace}//example.invalid)`);
-    expect(markdown).toContain(`!\\[image\\](https:${zeroWidthSpace}//example.invalid/image.png)`);
+    expect(markdown).toContain('https\\://example.invalid');
+    expect(markdown).toContain('https\\://example.invalid/path?a=1&amp;b=2');
+    expect(markdown).toContain('www\\.example.invalid');
+    expect(markdown).toContain('`user@example.c`');
+    expect(markdown).toContain('`user@example.com`');
+    expect(markdown).toContain('`user@a.b`');
+    expect(markdown).toContain('`analyst+case@example.org`');
+    expect(markdown).toContain('\\[click\\](https\\://example.invalid)');
+    expect(markdown).toContain('!\\[image\\](https\\://example.invalid/image.png)');
     expect(markdown).toContain('# injected heading');
+    expect(markdown).not.toContain('\u200B');
   });
 
   itIfGitHubMarkdownApi(
-    'prevents unintended rendered GFM links, images, strikethrough, and headings',
+    'prevents unintended rendered GFM links/images and preserves visible text',
     () => {
-      const markdownPayload =
-        '~~pass~~ https://example.invalid www.example.invalid analyst@example.invalid [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
+      const values = [
+        '~~pass~~ https://example.invalid',
+        'https://example.invalid/path?a=1&b=2',
+        'www.example.invalid',
+        'user@example.c',
+        'user@example.com',
+        'user@a.b',
+        'analyst+case@example.org',
+        '[click](https://example.invalid)',
+        '![image](https://example.invalid/image.png)',
+        '# injected heading',
+        'pipe\\|value',
+        'backtick `value`',
+      ];
       const report = buildQualityReport(validQualityReportInput({ baseline: null }));
 
-      report.generatedAt = markdownPayload;
-      report.source.identityReason = markdownPayload;
-      report.source.sourceBranch = markdownPayload;
-      report.tests.unit.suites = [
-        { name: markdownPayload, tests: [{ name: markdownPayload, status: 'passed' }] },
-      ];
-      report.scorecard = [
-        {
-          area: markdownPayload,
-          status: markdownPayload,
-          evidence: markdownPayload,
-          remaining: markdownPayload,
-        },
-      ];
-      report.recommendations = [
-        { priority: 'high', recommendation: markdownPayload, evidence: markdownPayload },
-      ];
-      report.baselineComparison = {
-        status: 'compared',
-        baselineCommit: 'abc123',
-        baselineCapturedAt: markdownPayload,
-        changes: [{ area: markdownPayload, before: markdownPayload, after: markdownPayload }],
-      };
+      report.manualChecks = values.map((value, index) => ({
+        check: `marker-${index} ${value}`,
+        status: 'ok',
+      }));
 
       const rendered = renderGitHubMarkdown(renderMarkdown(report));
+      const renderedText = rendered
+        .replace(/<[^>]+>/g, '')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&#64;', '@');
 
       expect(rendered).not.toContain('<del>');
+      expect(rendered).not.toContain('<img src="https://example.invalid/image.png"');
       expect(rendered).not.toContain('href="https://example.invalid"');
       expect(rendered).not.toContain('href="http://www.example.invalid"');
-      expect(rendered).not.toContain('href="mailto:analyst@example.invalid"');
-      expect(rendered).not.toContain('<img src="https://example.invalid/image.png"');
+      expect(rendered).not.toContain('href="mailto:user@example.c"');
+      expect(rendered).not.toContain('href="mailto:user@example.com"');
+      expect(rendered).not.toContain('href="mailto:user@a.b"');
+      expect(rendered).not.toContain('href="mailto:analyst+case@example.org"');
       expect(rendered).not.toContain('>injected heading</h1>');
       expect(rendered).not.toContain('>injected heading</h2>');
+
+      for (const [index, value] of values.entries()) {
+        const marker = `marker-${index} ${value}: ok.`;
+        expect(renderedText).toContain(marker);
+      }
+
+      expect(rendered).not.toContain('\u200B');
+      expect(renderedText).not.toContain('\u200B');
     },
   );
 
@@ -2878,12 +2895,28 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('- **GitHub action SHA:** `` `leading ``');
     expect(markdown).toContain('- **GitHub Actions event:** `` trailing` ``');
     expect(markdown).toContain('- **PR head SHA:** `line1 line2`');
-    expect(markdown).toContain('- **Pushed commit SHA:** ` `');
+    expect(markdown).toContain('- **Pushed commit SHA:** ``');
     expect(markdown).toContain('- **Base branch:** `   spaced   `');
     expect(markdown).toContain('- UI evidence installed executable SHA-256: `not available`.');
     expect(markdown).toContain(
       '- UI evidence installer application-tree SHA-256: `not available`.',
     );
+  });
+
+  it('preserves whitespace-only inline-code values without adding padding', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.testedCheckoutSha = ' ';
+    report.source.applicationSourceTreeSha256 = '  ';
+    report.source.actionSha = '   ';
+    report.source.eventName = '';
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('- **Tested checkout SHA:** ` `');
+    expect(markdown).toContain('- **Application source-tree SHA-256:** `  `');
+    expect(markdown).toContain('- **GitHub action SHA:** `   `');
+    expect(markdown).toContain('- **GitHub Actions event:** ``');
   });
 
   itIfGitHubMarkdownApi('renders inline-code values without entity corruption', () => {
@@ -2900,6 +2933,91 @@ describe('renderMarkdown', () => {
     expect(rendered).toContain('<code class="notranslate">hash`value</code>');
     expect(rendered).not.toContain('&amp;amp;');
     expect(rendered).not.toContain('&amp;lt;');
+  });
+
+  it('uses deterministic safe fallbacks for malformed scalar and numeric values', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+    const payload = '<img src=x onerror=alert(1)>';
+
+    report.status = payload;
+    report.automationStatus = payload;
+    report.releaseReadiness.status = payload;
+    report.tests.unit = {
+      status: payload,
+      total: payload,
+      passed: Number.MAX_SAFE_INTEGER + 1,
+      failed: payload,
+      skipped: payload,
+      suites: payload,
+      tests: payload,
+    };
+    report.tests.e2e = {
+      status: payload,
+      total: Number.NaN,
+      passed: Number.POSITIVE_INFINITY,
+      failed: -1,
+      skipped: 1.5,
+      flaky: {},
+      tests: payload,
+    };
+    report.accessibility = {
+      status: 'available',
+      scans: payload,
+      totals: {
+        critical: payload,
+        serious: -1,
+        moderate: Number.NaN,
+        minor: Number.POSITIVE_INFINITY,
+      },
+    };
+    report.performance = {
+      web: {
+        status: 'available',
+        totals: {
+          html: { bytes: payload, gzipBytes: payload },
+          css: { bytes: -1, gzipBytes: Number.NaN },
+          js: { bytes: Number.POSITIVE_INFINITY, gzipBytes: 1.25 },
+        },
+      },
+      buildDurationMs: payload,
+      desktopBuildDurationMs: payload,
+    };
+    report.desktop.installer = {
+      status: 'available',
+      filename: 'CaseForge.exe',
+      bytes: payload,
+      sha256: 'abc',
+      signatureStatus: 'valid',
+      buildStatus: 'valid',
+      startupSmokeStatus: 'valid',
+    };
+    report.source.dirtyPathCount = payload;
+    report.recommendations = [{ priority: payload, recommendation: 'x', evidence: 'y' }];
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('- **Evaluation:** UNKNOWN');
+    expect(markdown).toContain('- **Automated checks:** UNKNOWN');
+    expect(markdown).toContain('- **Release readiness:** UNKNOWN');
+    expect(markdown).toContain(
+      '- Unit/component: unavailable — unknown/unknown passed, unknown failed, unknown skipped across unknown suites.',
+    );
+    expect(markdown).toContain(
+      '- Browser E2E: unavailable — unknown/unknown passed, unknown failed, unknown skipped; unknown flaky.',
+    );
+    expect(markdown).toContain('- Build command: unavailable; duration unavailable ms.');
+    expect(markdown).toContain('| HTML | unavailable | unavailable |');
+    expect(markdown).toContain('| CSS | unavailable | unavailable |');
+    expect(markdown).toContain('| JS | unavailable | unavailable |');
+    expect(markdown).toContain('Installer: **CaseForge.exe** — unavailable; SHA-256 `abc`');
+    expect(markdown).toContain('- Desktop installer build duration: unavailable ms.');
+    expect(markdown).toContain('- **Working tree dirty:** no');
+    expect(markdown).not.toContain('- **Evaluation:** <img src=x onerror=alert(1)>');
+    expect(markdown).not.toContain('- **Release readiness:** <img src=x onerror=alert(1)>');
+    expect(markdown).not.toContain('- Unit/component: <img src=x onerror=alert(1)>');
+    expect(markdown).not.toContain('<img src=x onerror=alert(1)>');
+    expect(markdown).not.toContain('\n# ');
+    expect(markdown).not.toContain('\n- <img src=x onerror=alert(1)>');
   });
 
   it('preserves diagnostic fidelity while escaping HTML-sensitive content', () => {
