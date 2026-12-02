@@ -20,17 +20,33 @@ Vitest and Playwright JSON reporters provide test totals and names. The command
 captures each exit code and its stdout/stderr, continues after individual
 command failures, writes a JSON report and a Markdown report, and exits
 nonzero if a required automated check fails or its required evidence is
-unavailable or skipped. Manual reviews remain explicitly unverified without
-being represented as automated passes. It records exact raw
+unavailable or skipped. Missing or skipped test suites, flaky retries, dirty
+source, or an unverified/mismatched CI source identity make the evaluation
+incomplete rather than a positive functional/reproducibility claim. Every
+command has a bounded timeout; a timed-out command fails with diagnostics and
+the remaining safe checks continue. Manual reviews remain explicitly
+unverified without being represented as automated passes. It records exact raw
 and gzip sizes from the generated HTML, CSS, and JavaScript files.
 
 Each run gets a unique directory under `artifacts/quality/`; the directory is
 git-ignored so reports never become source inputs. Windows CI supplies the
 installer that it just built, its signature result, source commit, workflow URL,
-and install/startup smoke outcomes. Without an explicit installer path the
-report says unavailable and does not search for or substitute an older file.
-The report does not claim that a process-startup smoke test proves the rendered
-UI or offline learner journey.
+and install/startup smoke outcomes. Hosted CI does not run the installed-app
+UI journey after repeated Tauri W3C WebDriver session-creation failures; the
+quality report records the UI smoke as not performed rather than a pass. The
+local `npm run test:desktop-ui` script remains available and targets the
+installed executable through `tauri-driver`, Microsoft Edge WebDriver, and
+Selenium. When run successfully, it verifies the Case 001 UI, evidence search,
+claim feedback, report preview and Markdown Blob, and inspects WebView Resource
+Timing entries for external HTTP(S) origins. This is a limited browser-side
+observation, not comprehensive network monitoring. The workflow does not
+emulate renderer offline mode or OS-level network disconnection; the latter
+remains an owner manual check. Without an explicit installer path the report
+says unavailable and does not search for or substitute an older file. The
+WebView2 bootstrapper can need internet on first install if the runtime is
+absent. See
+[`WINDOWS_DESKTOP_VERIFICATION.md`](WINDOWS_DESKTOP_VERIFICATION.md) for the
+owner's remaining manual checks.
 
 The axe Playwright integration is pinned as a development-only dependency. It
 scans the overview, case briefing, evidence explorer, claim audit, feedback,
@@ -67,21 +83,21 @@ machine-readable counterpart [`QUALITY_BASELINE.json`](QUALITY_BASELINE.json).
 Each evaluation report refreshes these dimensions without assigning arbitrary
 numeric scores:
 
-| Dimension                        | Evidence recorded                                                                      | Human or remaining verification                           |
-| -------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Product completeness             | Implemented learner workflow and available case scope                                  | Roadmap completeness is a product-owner decision          |
-| Functional correctness           | Unit/component and browser test results, including failures and skips                  | Representative learner outcomes                           |
-| UX and visual quality            | Responsive and keyboard journey evidence                                               | Real-device and learner review                            |
-| Accessibility                    | axe violations by severity and scanned state                                           | Screen-reader/manual review; no conformance claim         |
-| Security and privacy             | Full/production dependency audit and E2E privacy journey                               | Human security review                                     |
-| Training content accuracy        | Synthetic case and evidence-integrity status                                           | Independent qualified SOC practitioner review             |
-| Application performance          | HTML/CSS/JavaScript raw and gzip sizes; build duration where available                 | No unapproved performance budget or real-device claim     |
-| Architecture and maintainability | Lint, TypeScript, Cargo format/metadata, dependency results                            | Independent architecture review                           |
-| Offline reliability              | Explicit offline check status                                                          | Owner-run installed-app flow and export                   |
-| Installer reliability            | Fresh artifact identity, size, hash, signature, build and startup status when supplied | Rendered UI and full offline learner journey              |
-| Testing and regression stability | Exact unit/E2E names, totals, failures, skips, and flaky E2E count                     | Long-term flake rate requires repeated runs               |
-| Documentation                    | Formatting command and current documentation references                                | Product-owner review of claims                            |
-| Genuine learner experience       | Only intentionally supplied, consented feedback evidence                               | Voluntary learner/instructor validation; never fabricated |
+| Dimension                        | Evidence recorded                                                                       | Human or remaining verification                           |
+| -------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Product completeness             | Implemented learner workflow and available case scope                                   | Roadmap completeness is a product-owner decision          |
+| Functional correctness           | Unit/component and browser test results, including failures and skips                   | Representative learner outcomes                           |
+| UX and visual quality            | Responsive and keyboard browser journeys; installed WebView2 Case 001 and report flow   | Real-device and learner review                            |
+| Accessibility                    | axe violations by severity and scanned state                                            | Screen-reader/manual review; no conformance claim         |
+| Security and privacy             | Full/production dependency audit and E2E privacy journey                                | Human security review                                     |
+| Training content accuracy        | Synthetic case and evidence-integrity status                                            | Independent qualified SOC practitioner review             |
+| Application performance          | HTML/CSS/JavaScript raw and gzip sizes; build duration where available                  | No unapproved performance budget or real-device claim     |
+| Architecture and maintainability | Lint, TypeScript, Cargo format/metadata, dependency results                             | Independent architecture review                           |
+| Offline reliability              | OS-level offline evidence supplied by owner, if any                                     | Owner-run OS-disconnected installed-app flow and export   |
+| Installer reliability            | Fresh artifact identity, size, hash, signature, build, startup, and installed UI status | OS-level offline flow and owner visual review             |
+| Testing and regression stability | Exact unit/E2E names, totals, failures, skips, and flaky E2E count                      | Long-term flake rate requires repeated runs               |
+| Documentation                    | Formatting command and current documentation references                                 | Product-owner review of claims                            |
+| Genuine learner experience       | Only intentionally supplied, consented feedback evidence                                | Voluntary learner/instructor validation; never fabricated |
 
 ## Improvement ledger
 
@@ -152,6 +168,83 @@ numeric scores:
   manual screen-reader claim is made.
 - **Next opportunity:** Manual screen-reader testing and practitioner review
   remain outstanding; do not treat axe results as a substitute.
+
+### Iteration 3 — Make quality evidence complete and desktop verification honest
+
+- **Date / issue:** 31 October 2026 / [Issue #16](https://github.com/sid-cloud-hash/CaseForge/issues/16).
+- **Observed weakness:** The report could imply functional confidence when
+  suites were missing or incomplete, did not distinguish tested checkout from
+  PR source identity, treated dirty local source as reproducible, and did not
+  bound commands. Windows CI only checked installer startup, not the rendered
+  installed experience.
+- **Hypothesis:** Explicit evidence states, identity checks, and command
+  timeouts will prevent missing evidence from appearing successful. A
+  Tauri-documented W3C WebDriver journey against the installed executable will
+  add repeatable desktop UI evidence without app plugins, debugging flags, or
+  runtime permissions; offline network behavior will remain explicitly
+  unverified until an owner tests it at the operating-system level.
+- **Baseline:** Merged PR #15 at
+  `febd6cba08664ee50777fd64c39a5af67e23b2ab`; Linux and Windows CI passed on
+  that exact head. Its Windows workflow installed and launched the app but did
+  not exercise the UI or offline renderer journey.
+- **Acceptance criteria:** Missing, skipped, flaky, dirty, or unverifiable
+  source evidence cannot produce a passed evaluation or positive functional
+  correctness claim; CI reports tested and source SHAs; commands time out with
+  diagnostics and subsequent checks continue; attempt Windows CI coverage of
+  the fresh installed executable through Case 001, evidence search, claim
+  feedback, report preview/Markdown generation, and a limited Resource Timing
+  check for external HTTP(S) origins; documentation states that OS-level
+  offline use is unverified and preserves the first-install WebView2 runtime
+  limitation.
+- **Tooling decision:** Tauri documents direct Selenium control of
+  `tauri-driver` as a supported W3C route on Windows. The documented Tauri
+  WebdriverIO setup was evaluated, but a temporary WDIO 9 install added 468
+  packages and its `npm audit` reported 23 vulnerabilities; those packages
+  were removed. The selected `selenium-webdriver` 4.51.0 is Apache-2.0,
+  supports Node.js 22+, and added 17 packages with zero vulnerabilities
+  reported by `npm install`. The Windows workflow tested pinned
+  `tauri-driver` 2.1.0 (stable; Rust 1.90 minimum) and Microsoft Edge WebDriver
+  matching Edge's first three version components, as Microsoft requires; the
+  WebView2 runtime version is separate. See the [Tauri WebDriver overview](https://v2.tauri.app/develop/tests/webdriver/),
+  [Tauri Selenium example](https://v2.tauri.app/develop/tests/webdriver/example/selenium/),
+  and [Microsoft Edge WebDriver requirements](https://learn.microsoft.com/en-us/microsoft-edge/webdriver/).
+- **Change and result:** The report now preserves exact checkout and
+  event-specific source identities, marks dirty or missing evidence
+  incomplete, retains retry outcomes, prioritises recommendations, and
+  terminates timed-out command trees while continuing later checks. Windows
+  CI silently installs the NSIS app and verifies the installed process startup.
+  Hosted attempts to run the installed-app W3C Selenium journey failed before
+  the journey with `SessionNotCreatedError: DevToolsActivePort file doesn't
+exist` across Windows 2022/2025 and compatible EdgeDriver selections.
+  Process-tree cleanup and an Evergreen WebView2 update did not resolve it.
+  The local UI smoke script remains available; CI no longer installs drivers
+  or invokes it, and the quality report records the hosted UI smoke as not
+  performed rather than weakening evidence semantics. The focused report
+  suite passed 66/66 tests in the final local targeted run.
+  `npm run quality:report` completed all 12 command checks successfully:
+  install, format, lint, type-check, 84/84 unit/component tests, 16/16
+  Chromium tests with zero flaky retries, build, both dependency audits, Cargo
+  formatting, and Cargo metadata. Its overall local result was **incomplete**
+  as required because the worktree contained uncommitted changes and the local
+  run had no installer or installed-UI workflow evidence. The installed-app UI
+  journey also passed locally through Tauri WebDriver after silent install;
+  that evidence does not establish hosted reliability or OS-level network
+  disconnection. On commit
+  `1b8cd71046f3e12686c287002e8bec935129e500`, before disabling hosted UI
+  automation, exact-head
+  [Linux CI](https://github.com/sid-cloud-hash/CaseForge/actions/runs/42214489436)
+  passed and
+  [Windows installer CI](https://github.com/sid-cloud-hash/CaseForge/actions/runs/42214489105)
+  failed at W3C session creation after installer build, silent install,
+  startup, and both driver installations succeeded. The WebDriver test does
+  not emulate offline mode or prove OS-level disconnection. Do not treat the
+  installer bootstrapper as offline-capable.
+- **Decision:** Hosted installed-UI automation is unverified and remains a
+  local/manual check. Keep its missing status visible in the quality report;
+  do not represent the Windows gate as fully passing or weaken completeness
+  semantics.
+- **Next opportunity:** Owner-run OS-disconnected offline export, visual and
+  screen-reader review, and practitioner review remain manual gates.
 
 ## Voluntary learner and instructor feedback
 
