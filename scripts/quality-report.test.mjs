@@ -1360,6 +1360,18 @@ describe('parseVitestReport', () => {
     expect(() => parseVitestReport(report)).toThrow(/Unknown Vitest test outcome/);
   });
 
+  it('maps the native skipped outcome to a skipped test', () => {
+    const report = JSON.parse(nativeVitestReport());
+    report.testResults[0].assertionResults[0].status = 'skipped';
+    report.numPassedTests -= 1;
+    report.numPendingTests += 1;
+
+    const parsed = parseVitestReport(report);
+
+    expect(parsed.skipped).toBe(report.numPendingTests);
+    expect(parsed.suites[0].tests[0].status).toBe('skipped');
+  });
+
   it('does not classify a valid zero-test report as passed', () => {
     const report = parseVitestReport({
       numTotalTests: 0,

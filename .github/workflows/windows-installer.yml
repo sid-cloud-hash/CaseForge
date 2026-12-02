@@ -199,6 +199,8 @@ jobs:
           CASEFORGE_INSTALLER_SMOKE_STATUS: ${{ steps.installer-smoke.outcome }}
           CASEFORGE_DESKTOP_STARTUP_SMOKE_STATUS: ${{ steps.installer-smoke.outputs.startup-smoke-status }}
           CASEFORGE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CASEFORGE_GFM_INTEGRATION: 'true'
+          GH_TOKEN: ${{ github.token }}
         timeout-minutes: 100
         run: npm run quality:report -- --automation-only
 

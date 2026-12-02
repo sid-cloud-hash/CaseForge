@@ -230,7 +230,7 @@ export function parseVitestReport(value) {
     return {
       name: suite.name,
       tests: suite.assertionResults.map((test) => {
-        if (!['passed', 'failed', 'pending'].includes(test.status)) {
+        if (!['passed', 'failed', 'pending', 'skipped'].includes(test.status)) {
           throw new Error(`Unknown Vitest test outcome: ${String(test.status)}`);
         }
         return {

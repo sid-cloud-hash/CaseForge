@@ -35,6 +35,8 @@ jobs:
         timeout-minutes: 100
         env:
           CASEFORGE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CASEFORGE_GFM_INTEGRATION: 'true'
+          GH_TOKEN: ${{ github.token }}
         run: npm run quality:report
 
       - name: Upload quality reports
