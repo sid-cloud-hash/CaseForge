@@ -475,6 +475,9 @@ async function readJsonReport(path, parser) {
 }
 
 function commandStatus(checks, name) {
+  if (!Array.isArray(checks)) {
+    return 'unavailable';
+  }
   return normalizeCommandStatus(checks.find((check) => check.name === name)?.status);
 }
 
@@ -514,6 +517,13 @@ function buildScorecard(report) {
   const check = (name) => commandStatus(report.commands, name);
   const unit = report.tests.unit;
   const e2e = report.tests.e2e;
+  const accessibilityScanCount = Array.isArray(report.accessibility?.scans)
+    ? report.accessibility.scans.length
+    : 'unknown';
+  const accessibilityCritical = formatCount(report.accessibility?.totals?.critical);
+  const accessibilitySerious = formatCount(report.accessibility?.totals?.serious);
+  const accessibilityModerate = formatCount(report.accessibility?.totals?.moderate);
+  const accessibilityMinor = formatCount(report.accessibility?.totals?.minor);
   const audit = check('audit') === 'passed' && check('audit-production') === 'passed';
   const built = report.performance.web.status === 'available';
   const privacyJourney = testNamed(
@@ -557,9 +567,9 @@ function buildScorecard(report) {
       area: 'Accessibility',
       status: report.accessibility.status,
       evidence:
-        report.accessibility.status === 'available'
-          ? `${report.accessibility.scans.length} axe page-state scans; ${report.accessibility.totals.critical} critical, ${report.accessibility.totals.serious} serious, ${report.accessibility.totals.moderate} moderate, and ${report.accessibility.totals.minor} minor violations.`
-          : report.accessibility.reason,
+        report.accessibility.status === 'available' && Array.isArray(report.accessibility.scans)
+          ? `${accessibilityScanCount} axe page-state scans; ${accessibilityCritical} critical, ${accessibilitySerious} serious, ${accessibilityModerate} moderate, and ${accessibilityMinor} minor violations.`
+          : (report.accessibility.reason ?? 'scan records are missing or malformed'),
       remaining:
         'Manual screen-reader review is not verified; automated scans do not establish WCAG conformance.',
     },
@@ -679,7 +689,29 @@ async function readAccessibilityScans(outputDirectory) {
 
 function buildRecommendations(report) {
   const recommendations = [];
-  const failedChecks = report.commands.filter((check) => check.status !== 'passed');
+  const failedChecks = Array.isArray(report.commands)
+    ? report.commands.filter((check) => check.status !== 'passed')
+    : [];
+  const accessibilityCritical =
+    Number.isSafeInteger(report.accessibility?.totals?.critical) &&
+    report.accessibility.totals.critical >= 0
+      ? report.accessibility.totals.critical
+      : 0;
+  const accessibilitySerious =
+    Number.isSafeInteger(report.accessibility?.totals?.serious) &&
+    report.accessibility.totals.serious >= 0
+      ? report.accessibility.totals.serious
+      : 0;
+  const accessibilityModerate =
+    Number.isSafeInteger(report.accessibility?.totals?.moderate) &&
+    report.accessibility.totals.moderate >= 0
+      ? report.accessibility.totals.moderate
+      : 0;
+  const accessibilityMinor =
+    Number.isSafeInteger(report.accessibility?.totals?.minor) &&
+    report.accessibility.totals.minor >= 0
+      ? report.accessibility.totals.minor
+      : 0;
 
   if (failedChecks.some((check) => ['audit', 'audit-production'].includes(check.name))) {
     recommendations.push({
@@ -763,20 +795,20 @@ function buildRecommendations(report) {
       evidence: `Installer installation/startup workflow status: ${report.desktop.installerSmokeStatus}.`,
     });
   }
-  if (report.accessibility.totals.critical + report.accessibility.totals.serious > 0) {
+  if (accessibilityCritical + accessibilitySerious > 0) {
     recommendations.push({
       priority: 'high',
       recommendation:
         'Review and correct serious or critical axe findings before accepting the change.',
-      evidence: `${report.accessibility.totals.critical} critical and ${report.accessibility.totals.serious} serious findings.`,
+      evidence: `${accessibilityCritical} critical and ${accessibilitySerious} serious findings.`,
     });
   }
-  if (report.accessibility.totals.moderate + report.accessibility.totals.minor > 0) {
+  if (accessibilityModerate + accessibilityMinor > 0) {
     recommendations.push({
       priority: 'medium',
       recommendation:
         'Review moderate and minor axe findings and decide whether each is a real learner barrier.',
-      evidence: `${report.accessibility.totals.moderate} moderate and ${report.accessibility.totals.minor} minor findings.`,
+      evidence: `${accessibilityModerate} moderate and ${accessibilityMinor} minor findings.`,
     });
   }
   if (report.desktop.installer.status !== 'available') {
@@ -825,10 +857,39 @@ export function compareBaseline(current, baseline) {
     };
   }
 
+  const baselineValidationErrors = [];
+  const readBaselineCount = (value, label) => {
+    if (value === undefined) {
+      return null;
+    }
+    if (!Number.isSafeInteger(value) || value < 0) {
+      baselineValidationErrors.push(`${label} is invalid`);
+      return null;
+    }
+    return value;
+  };
+  const readBaselineBytes = (value, label) => {
+    if (value === undefined) {
+      return null;
+    }
+    if (!Number.isSafeInteger(value) || value < 0) {
+      baselineValidationErrors.push(`${label} is invalid`);
+      return null;
+    }
+    return value;
+  };
+
   const currentChecks = new Map(current.commands.map((check) => [check.name, check.status]));
-  const previousChecks = baseline.checks ?? {};
+  const previousChecks =
+    baseline.checks && typeof baseline.checks === 'object' && !Array.isArray(baseline.checks)
+      ? baseline.checks
+      : {};
   const changes = Object.entries(previousChecks).flatMap(([name, previous]) => {
     const now = currentChecks.get(name);
+    if (typeof previous !== 'string') {
+      baselineValidationErrors.push(`Baseline check "${name}" status is invalid`);
+      return [];
+    }
     return now && now !== previous ? [{ area: name, before: previous, after: now }] : [];
   });
 
@@ -836,19 +897,33 @@ export function compareBaseline(current, baseline) {
     ['unit tests', current.tests.unit, baseline.tests?.unit],
     ['browser tests', current.tests.e2e, baseline.tests?.e2e],
   ]) {
-    if (currentSummary?.status === 'available' && previousSummary) {
+    if (
+      currentSummary?.status === 'available' &&
+      previousSummary &&
+      typeof previousSummary === 'object'
+    ) {
+      const previousPassed = readBaselineCount(previousSummary.passed, `${label} passed`);
+      const previousTotal = readBaselineCount(previousSummary.total, `${label} total`);
+      if (previousPassed === null || previousTotal === null) {
+        continue;
+      }
       changes.push({
         area: label,
-        before: `${previousSummary.passed}/${previousSummary.total} passed`,
+        before: `${previousPassed}/${previousTotal} passed`,
         after: `${currentSummary.passed}/${currentSummary.total} passed; ${currentSummary.skipped} skipped`,
       });
+    } else if (currentSummary?.status === 'available' && previousSummary !== undefined) {
+      baselineValidationErrors.push(`Baseline ${label} summary is malformed`);
     }
   }
 
   for (const type of ['html', 'css', 'js']) {
-    const before = baseline.performance?.web?.totals?.[type]?.bytes;
+    const before = readBaselineBytes(
+      baseline.performance?.web?.totals?.[type]?.bytes,
+      `${type.toUpperCase()} bytes`,
+    );
     const after = current.performance?.web?.totals?.[type]?.bytes;
-    if (Number.isFinite(before) && Number.isFinite(after)) {
+    if (before !== null && Number.isSafeInteger(after) && after >= 0) {
       changes.push({
         area: `${type.toUpperCase()} bytes`,
         before,
@@ -877,6 +952,17 @@ export function compareBaseline(current, baseline) {
       before: 'not supplied',
       after: `${current.desktop.installer.bytes} bytes; ${current.desktop.installer.sha256}`,
     });
+  }
+
+  if (baselineValidationErrors.length) {
+    const uniqueValidationErrors = [...new Set(baselineValidationErrors)];
+    return {
+      status: 'unavailable',
+      baselineCommit: baseline.sourceCommit ?? null,
+      baselineCapturedAt: baseline.capturedAt ?? null,
+      reason: `Malformed baseline values were ignored: ${uniqueValidationErrors.join('; ')}`,
+      changes: [],
+    };
   }
 
   return {
@@ -1106,13 +1192,44 @@ function escapeHtml(value, fallback = 'not available') {
     .replaceAll("'", '&#39;');
 }
 
+function decodeEscapedHtml(value) {
+  return String(value)
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&#64;', '@');
+}
+
 function neutralizeMarkdownAutolinks(value) {
-  return value
-    .replace(/\bhttps?:\/\/[^\s<)]+/gi, (match) => match.replace(':', '\\:'))
-    .replace(/\bwww\.[^\s<)]+/gi, (match) => match.replace('.', '\\.'))
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z0-9-]{1,63}\b/gi, (match) =>
-      renderInlineCode(match, match),
-    );
+  const autolinkReplacements = [];
+  const autolinkToken = (replacement) => {
+    const token = `\u0000cf-autolink-${autolinkReplacements.length}\u0000`;
+    autolinkReplacements.push(replacement);
+    return token;
+  };
+
+  const withEmailTokens = value.replace(
+    /\b[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z0-9-]{1,63}\b/gi,
+    (match) => autolinkToken(renderInlineCode(decodeEscapedHtml(match), match)),
+  );
+  const withUrlTokens = withEmailTokens.replace(/\bhttps?:\/\/[^\s<)]+/gi, (match) =>
+    autolinkToken(renderInlineCode(decodeEscapedHtml(match), match)),
+  );
+  const neutralized = withUrlTokens.replace(/\bwww\.[^\s<)]+/gi, (match) =>
+    autolinkToken(renderInlineCode(decodeEscapedHtml(match), match)),
+  );
+
+  return { neutralized, autolinkReplacements };
+}
+
+function restoreAutolinkTokens(value, replacements) {
+  let restored = value;
+  for (const [index, replacement] of replacements.entries()) {
+    restored = restored.replaceAll(`\u0000cf-autolink-${index}\u0000`, replacement);
+  }
+  return restored;
 }
 
 function neutralizeMarkdownBlockStarts(value) {
@@ -1129,7 +1246,9 @@ function neutralizeMarkdownBlockStarts(value) {
 }
 
 function escapeMarkdownText(value, fallback = 'not available') {
-  const escaped = escapeHtml(normalizeLineEndings(plainText(value, fallback)))
+  const escapedHtml = escapeHtml(normalizeLineEndings(plainText(value, fallback)));
+  const { neutralized, autolinkReplacements } = neutralizeMarkdownAutolinks(escapedHtml);
+  const escaped = neutralized
     .replaceAll('\\', '\\\\')
     .replaceAll('|', '\\|')
     .replaceAll('`', '\\`')
@@ -1139,9 +1258,9 @@ function escapeMarkdownText(value, fallback = 'not available') {
     .replaceAll(']', '\\]')
     .replaceAll('~', '\\~');
 
-  return neutralizeMarkdownAutolinks(neutralizeMarkdownBlockStarts(escaped)).replaceAll(
-    '\n',
-    '<br>',
+  return restoreAutolinkTokens(
+    neutralizeMarkdownBlockStarts(escaped).replaceAll('\n', '<br>'),
+    autolinkReplacements,
   );
 }
 
@@ -1155,7 +1274,7 @@ function renderInlineCode(value, fallback = 'not available') {
   const maxFenceLength = fences.reduce((max, fence) => Math.max(max, fence.length), 0);
   const delimiter = '`'.repeat(Math.max(1, maxFenceLength + 1));
   if (normalized.length === 0) {
-    return `${delimiter}${delimiter}`;
+    return '`(empty)`';
   }
   const allWhitespace = /^\s+$/.test(normalized);
   const needsPadding =
@@ -1185,7 +1304,7 @@ function normalizeCommandStatus(status) {
 }
 
 function normalizeDurationMs(value) {
-  return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null;
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function toNonNegativeInteger(value) {
@@ -1193,7 +1312,12 @@ function toNonNegativeInteger(value) {
 }
 
 function toNonNegativeNumber(value) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= Number.MAX_SAFE_INTEGER
+    ? value
+    : null;
 }
 
 function normalizeLabel(value, allowed, fallback = 'unknown') {
@@ -1243,10 +1367,12 @@ function commandDetails(report) {
       );
       const status = escapeHtml(normalizeCommandStatus(check.status), 'unknown');
       const timeoutMs = normalizeDurationMs(check.timeoutMs);
-      const exitCode = Number.isInteger(check.exitCode) ? String(check.exitCode) : 'unavailable';
+      const exitCode = Number.isSafeInteger(check.exitCode)
+        ? String(check.exitCode)
+        : 'unavailable';
       const durationMs = normalizeDurationMs(check.durationMs);
       return [
-        `<details><summary>${commandLabel} — ${status}${check.timedOut ? ` (timed out after ${timeoutMs ?? 'unknown'} ms)` : ''}${check.orphanedProcessTree ? ' (orphaned descendants detected)' : ''} (exit ${exitCode}, ${durationMs ?? 'unknown'} ms)</summary>`,
+        `<details><summary>${commandLabel} — ${status}${check.timedOut === true ? ` (timed out after ${timeoutMs ?? 'unknown'} ms)` : ''}${check.orphanedProcessTree === true ? ' (orphaned descendants detected)' : ''} (exit ${exitCode}, ${durationMs ?? 'unknown'} ms)</summary>`,
         '',
         safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
         '',
@@ -1263,7 +1389,7 @@ export function renderMarkdown(report) {
   const e2eTests = Array.isArray(e2e?.tests) ? e2e.tests : null;
   const accessibilityScans = Array.isArray(report.accessibility?.scans)
     ? report.accessibility.scans
-    : [];
+    : null;
   const accessibilityTotals = {
     critical: formatCount(report.accessibility?.totals?.critical),
     serious: formatCount(report.accessibility?.totals?.serious),
@@ -1306,7 +1432,7 @@ export function renderMarkdown(report) {
       ? `**${escapeMarkdownText(report.desktop.installer.filename)}** — ${formatBytes(report.desktop.installer.bytes)}; SHA-256 ${renderInlineCode(report.desktop.installer.sha256)}; signature: ${escapeMarkdownText(report.desktop.installer.signatureStatus)}; build: ${escapeMarkdownText(report.desktop.installer.buildStatus)}; startup smoke: ${escapeMarkdownText(report.desktop.installer.startupSmokeStatus)}.`
       : `Unavailable: ${escapeMarkdownText(report.desktop?.installer?.reason)}`;
   const accessibility =
-    report.accessibility?.status === 'available'
+    report.accessibility?.status === 'available' && accessibilityScans
       ? [
           `Automated axe scan totals: **${accessibilityTotals.critical} critical**, **${accessibilityTotals.serious} serious**, **${accessibilityTotals.moderate} moderate**, **${accessibilityTotals.minor} minor** across ${formatCount(accessibilityScans.length, '0')} states.`,
           '',
@@ -1315,7 +1441,7 @@ export function renderMarkdown(report) {
             return `- **${escapeMarkdownText(scan?.state)}:** ${formatCount(violations.length, '0')} violations${violations.length ? ` (${violations.map((violation) => `${escapeMarkdownText(violation?.impact)}: ${escapeMarkdownText(violation?.id)}`).join(', ')})` : ''}.`;
           }),
         ].join('\n')
-      : `Automated accessibility results unavailable: ${escapeMarkdownText(report.accessibility?.reason)}`;
+      : `Automated accessibility results unavailable: ${escapeMarkdownText(report.accessibility?.status === 'available' ? 'scan records are missing or malformed' : report.accessibility?.reason)}`;
   const scorecard = scorecardEntries
     .map(
       (entry) =>
@@ -1337,11 +1463,11 @@ export function renderMarkdown(report) {
         .join('\n')
     : `No comparable changes recorded: ${escapeMarkdownText(report.baselineComparison?.reason ?? report.baselineComparison?.status)}.`;
   const workingTreeState =
-    report.source?.dirty === null
-      ? 'not verified'
-      : report.source?.dirty
-        ? `yes (${dirtyPathCount} paths)`
-        : 'no';
+    report.source?.dirty === true
+      ? `yes (${dirtyPathCount} paths)`
+      : report.source?.dirty === false
+        ? 'no'
+        : 'not verified';
 
   return `# CaseForge Quality Evaluation
 

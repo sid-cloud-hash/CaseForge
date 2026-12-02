@@ -1857,6 +1857,35 @@ describe('compareBaseline', () => {
     });
   });
 
+  it('marks malformed baseline numeric values unavailable instead of displaying them', () => {
+    const current = {
+      commands: [{ name: 'lint', status: 'passed' }],
+      tests: {
+        unit: { status: 'available', total: 4, passed: 4, skipped: 0 },
+      },
+      performance: { web: { totals: { html: { bytes: 100 } } } },
+      accessibility: { status: 'unavailable' },
+      desktop: { installer: { status: 'unavailable' } },
+    };
+    const baseline = {
+      sourceCommit: 'previous123',
+      capturedAt: '2026-10-30T12:00:00.000Z',
+      checks: { lint: 'failed' },
+      tests: { unit: { passed: '42', total: 4 } },
+      performance: { web: { totals: { html: { bytes: '<img src=x>' } } } },
+    };
+
+    const result = compareBaseline(current, baseline);
+
+    expect(result.status).toBe('unavailable');
+    expect(result.reason).toContain('Malformed baseline values were ignored');
+    expect(result.reason).toContain('unit tests passed is invalid');
+    expect(result.reason).toContain('HTML bytes is invalid');
+    expect(result.baselineCommit).toBe('previous123');
+    expect(result.baselineCapturedAt).toBe('2026-10-30T12:00:00.000Z');
+    expect(result.changes).toEqual([]);
+  });
+
   it('compares a supplied installer artifact against the prior not-supplied state', () => {
     const current = {
       commands: [],
@@ -2764,7 +2793,7 @@ describe('renderMarkdown', () => {
 
   it('neutralizes GFM formatting and autolinks without inserting zero-width characters', () => {
     const markdownPayload =
-      '~~pass~~ https://example.invalid https://example.invalid/path?a=1&b=2 www.example.invalid user@example.c user@example.com user@a.b analyst+case@example.org [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
+      '~~pass~~ https://example.invalid https://example.invalid/path?a=1&b=2 www.example.invalid user@example.c user@example.com user@a.b analyst+case@example.org foo_bar@example.org _foo@example.org foo__bar@example.org [click](https://example.invalid) ![image](https://example.invalid/image.png) # injected heading';
     const report = buildQualityReport(validQualityReportInput({ baseline: null }));
 
     report.generatedAt = markdownPayload;
@@ -2799,15 +2828,18 @@ describe('renderMarkdown', () => {
     const markdown = renderMarkdown(report);
 
     expect(markdown).toContain('\\~\\~pass\\~\\~');
-    expect(markdown).toContain('https\\://example.invalid');
-    expect(markdown).toContain('https\\://example.invalid/path?a=1&amp;b=2');
-    expect(markdown).toContain('www\\.example.invalid');
+    expect(markdown).toContain('`https://example.invalid`');
+    expect(markdown).toContain('`https://example.invalid/path?a=1&b=2`');
+    expect(markdown).toContain('`www.example.invalid`');
     expect(markdown).toContain('`user@example.c`');
     expect(markdown).toContain('`user@example.com`');
     expect(markdown).toContain('`user@a.b`');
     expect(markdown).toContain('`analyst+case@example.org`');
-    expect(markdown).toContain('\\[click\\](https\\://example.invalid)');
-    expect(markdown).toContain('!\\[image\\](https\\://example.invalid/image.png)');
+    expect(markdown).toContain('`foo_bar@example.org`');
+    expect(markdown).toContain('`_foo@example.org`');
+    expect(markdown).toContain('`foo__bar@example.org`');
+    expect(markdown).toContain('\\[click\\](`https://example.invalid`)');
+    expect(markdown).toContain('!\\[image\\](`https://example.invalid/image.png`)');
     expect(markdown).toContain('# injected heading');
     expect(markdown).not.toContain('\u200B');
   });
@@ -2823,6 +2855,9 @@ describe('renderMarkdown', () => {
         'user@example.com',
         'user@a.b',
         'analyst+case@example.org',
+        'foo_bar@example.org',
+        '_foo@example.org',
+        'foo__bar@example.org',
         '[click](https://example.invalid)',
         '![image](https://example.invalid/image.png)',
         '# injected heading',
@@ -2854,6 +2889,9 @@ describe('renderMarkdown', () => {
       expect(rendered).not.toContain('href="mailto:user@example.com"');
       expect(rendered).not.toContain('href="mailto:user@a.b"');
       expect(rendered).not.toContain('href="mailto:analyst+case@example.org"');
+      expect(rendered).not.toContain('href="mailto:foo_bar@example.org"');
+      expect(rendered).not.toContain('href="mailto:_foo@example.org"');
+      expect(rendered).not.toContain('href="mailto:foo__bar@example.org"');
       expect(rendered).not.toContain('>injected heading</h1>');
       expect(rendered).not.toContain('>injected heading</h2>');
 
@@ -2895,7 +2933,7 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('- **GitHub action SHA:** `` `leading ``');
     expect(markdown).toContain('- **GitHub Actions event:** `` trailing` ``');
     expect(markdown).toContain('- **PR head SHA:** `line1 line2`');
-    expect(markdown).toContain('- **Pushed commit SHA:** ``');
+    expect(markdown).toContain('- **Pushed commit SHA:** `(empty)`');
     expect(markdown).toContain('- **Base branch:** `   spaced   `');
     expect(markdown).toContain('- UI evidence installed executable SHA-256: `not available`.');
     expect(markdown).toContain(
@@ -2916,7 +2954,7 @@ describe('renderMarkdown', () => {
     expect(markdown).toContain('- **Tested checkout SHA:** ` `');
     expect(markdown).toContain('- **Application source-tree SHA-256:** `  `');
     expect(markdown).toContain('- **GitHub action SHA:** `   `');
-    expect(markdown).toContain('- **GitHub Actions event:** ``');
+    expect(markdown).toContain('- **GitHub Actions event:** `(empty)`');
   });
 
   itIfGitHubMarkdownApi('renders inline-code values without entity corruption', () => {
@@ -3018,6 +3056,42 @@ describe('renderMarkdown', () => {
     expect(markdown).not.toContain('<img src=x onerror=alert(1)>');
     expect(markdown).not.toContain('\n# ');
     expect(markdown).not.toContain('\n- <img src=x onerror=alert(1)>');
+  });
+
+  it('does not claim clean states when booleans or scan collections are missing or malformed', () => {
+    const report = buildQualityReport(validQualityReportInput({ baseline: null }));
+
+    report.source.dirty = undefined;
+    report.source.dirtyPathCount = 5;
+    report.accessibility = {
+      status: 'available',
+      scans: undefined,
+      totals: { critical: 0, serious: 0, moderate: 0, minor: 0 },
+    };
+    report.commands = [
+      {
+        name: 'build',
+        command: 'npm run build',
+        status: 'passed',
+        exitCode: 0,
+        durationMs: 120,
+        timedOut: 'false',
+        timeoutMs: 120,
+        orphanedProcessTree: 'false',
+      },
+    ];
+
+    const markdown = renderMarkdown(report);
+
+    expect(markdown).toContain('- **Working tree dirty:** not verified');
+    expect(markdown).toContain(
+      'Automated accessibility results unavailable: scan records are missing or malformed',
+    );
+    expect(markdown).toContain(
+      '<details><summary>npm run build — passed (exit 0, 120 ms)</summary>',
+    );
+    expect(markdown).not.toContain('timed out after');
+    expect(markdown).not.toContain('orphaned descendants detected');
   });
 
   it('preserves diagnostic fidelity while escaping HTML-sensitive content', () => {

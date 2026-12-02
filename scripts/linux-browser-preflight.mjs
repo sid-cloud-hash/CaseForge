@@ -8,9 +8,15 @@ import { chromium } from '@playwright/test';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
+const HEADLESS_SHELL_SUFFIX_BY_ARCH = Object.freeze({
+  x64: 'linux64',
+  arm64: 'linux-arm64',
+});
 
 export function headlessShellPath(chromiumPath, revision, arch) {
-  const suffix = { x64: 'linux64', arm64: 'linux-arm64' }[arch];
+  const suffix = Object.hasOwn(HEADLESS_SHELL_SUFFIX_BY_ARCH, arch)
+    ? HEADLESS_SHELL_SUFFIX_BY_ARCH[arch]
+    : undefined;
   if (!suffix || !/^\d+$/.test(revision)) {
     throw new Error(
       `Unsupported Chromium headless shell architecture or revision: ${arch}, ${revision}`,

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { headlessShellPath, preflightBrowser } from './linux-browser-preflight.mjs';
 
 describe('Linux browser preflight', () => {
-  it('locates the pinned headless shell alongside the Chromium cache', () => {
+  it('locates the pinned headless shell for supported architectures', () => {
     expect(
       headlessShellPath(join('cache', 'chromium-1248', 'chrome-linux64', 'chrome'), '1248', 'x64'),
     ).toBe(
@@ -16,7 +16,39 @@ describe('Linux browser preflight', () => {
         'chrome-headless-shell',
       ),
     );
+    expect(
+      headlessShellPath(
+        join('cache', 'chromium-1248', 'chrome-linux64', 'chrome'),
+        '1248',
+        'arm64',
+      ),
+    ).toBe(
+      join(
+        'cache',
+        'chromium_headless_shell-1248',
+        'chrome-headless-shell-linux-arm64',
+        'chrome-headless-shell',
+      ),
+    );
+  });
+
+  it('rejects unsupported, inherited, missing, and malformed architecture values', () => {
     expect(() => headlessShellPath('chrome', '1248', 'unsupported')).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '1248', 'constructor')).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '1248', '__proto__')).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '1248', 'toString')).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '1248', undefined)).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '1248', /** @type {unknown} */ (null))).toThrow(
+      'Unsupported',
+    );
+    expect(() =>
+      headlessShellPath('chrome', '1248', /** @type {unknown} */ ({ value: 'x64' })),
+    ).toThrow('Unsupported');
+  });
+
+  it('rejects missing and malformed revision values', () => {
+    expect(() => headlessShellPath('chrome', '', 'x64')).toThrow('Unsupported');
+    expect(() => headlessShellPath('chrome', '12a4', 'x64')).toThrow('Unsupported');
   });
 
   it('checks libraries and launches the discovered executable', async () => {
