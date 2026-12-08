@@ -2,9 +2,15 @@ name: Windows installer
 
 on:
   pull_request:
+    paths:
+      - src-tauri/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/windows-installer.yml
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -123,9 +129,10 @@ jobs:
           retention-days: 14
 
       - name: Upload installer artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
-          name: CaseForge-Setup-x64
+          name: CaseForge-Setup-x64-${{ github.sha }}
           path: artifacts/CaseForge-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14
