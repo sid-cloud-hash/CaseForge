@@ -110,7 +110,7 @@ export default function Library({
             <dl className="case-card-meta">
               <div>
                 <dt>Difficulty</dt>
-                <dd>{item.difficulty}</dd>
+                <dd className="is-capitalised">{item.difficulty}</dd>
               </div>
               <div>
                 <dt>Time</dt>

@@ -55,8 +55,8 @@
 
 .case-card-meta {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
   margin: 0;
 }
 
@@ -68,6 +68,9 @@
 .case-card-meta dd {
   margin: 0;
   font-weight: 600;
+}
+
+.case-card-meta .is-capitalised {
   text-transform: capitalize;
 }
 
