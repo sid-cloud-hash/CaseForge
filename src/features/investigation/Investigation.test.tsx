@@ -350,4 +350,26 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('heading', { name: 'Explore the evidence pack.' })).toBeInTheDocument();
     window.localStorage.clear();
   });
+
+  it('strips bidi and zero-width control characters from exported text', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+
+    const controls = [0x200b, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069, 0xfeff]
+      .map((code) => String.fromCharCode(code))
+      .join('');
+    const findings = screen.getByLabelText('Findings and rationale');
+    await user.click(findings);
+    await user.paste(`safe${controls}text https://example.test/a`);
+
+    const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
+    expect(preview).toContain('safetext https://example.test/a');
+    expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
+  });
 });
