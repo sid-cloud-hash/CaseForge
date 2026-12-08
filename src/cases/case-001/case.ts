@@ -237,6 +237,8 @@ export const case001 = {
   ],
   claims: [
     {
+      // No triageSentence: CLM-01 is narrower than the summary's "password spraying"
+      // sentence, which stays ungraded (docs/CASE_001_REVIEW.md, pending reviewer note 1).
       id: 'CLM-01',
       statement:
         'Six failed password validations across six distinct accounts were recorded from the same source address during the 57-second observation window.',
@@ -247,6 +249,7 @@ export const case001 = {
       id: 'CLM-02',
       statement: 'The MFA challenge for session SESS-8841 was recorded as failed.',
       context: 'Compare the claim with the identity provider’s explicit challenge outcome.',
+      triageSentence: 'The MFA challenge for session SESS-8841 failed.',
     },
     {
       id: 'CLM-03',
@@ -254,18 +257,21 @@ export const case001 = {
         'A mailbox rule successfully forwarded matching finance-operations messages to archive-review@outside.test.',
       context:
         'Distinguish a configured forwarding action from evidence that a matching message was actually delivered.',
+      triageSentence: 'The enabled mailbox rule delivered finance-operations messages externally.',
     },
     {
       id: 'CLM-04',
       statement: "The source IP address proves that Amina's sign-in originated in Moscow.",
       context:
         'Check whether the supplied IP address and identity records establish a physical location.',
+      triageSentence: 'The source IP confirms that the sign-in originated in Moscow.',
     },
     {
       id: 'CLM-05',
       statement: 'Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.',
       context:
         'Distinguish a query result count, an export job starting, and evidence of a completed transfer.',
+      triageSentence: 'Exactly 423 CRM records were exfiltrated.',
     },
   ],
   coverage: {

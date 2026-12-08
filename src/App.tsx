@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { defaultCase } from './cases';
 import Investigation, { discardWorkMessage } from './features/investigation/Investigation';
 
 type View = 'overview' | 'investigation';
@@ -22,6 +23,16 @@ const principles = [
     description:
       'Separate observed facts from inference. Missing telemetry is a reason to investigate, not permission to guess.',
   },
+];
+
+const { casePackage } = defaultCase;
+const previewSentence = casePackage.claims.find(
+  (claim) => claim.id === defaultCase.previewClaimId,
+)?.triageSentence;
+const previewMetrics = [
+  { value: casePackage.evidence.length, label: 'Evidence records' },
+  { value: casePackage.claims.length, label: 'Claims to review' },
+  { value: casePackage.estimatedMinutes, label: 'Minutes estimated' },
 ];
 
 function App() {
@@ -138,27 +149,21 @@ function App() {
                     <span />
                   </span>
                   <div>
-                    <p className="card-kicker">Case 001 · Identity and SaaS</p>
-                    <p className="card-heading">Suspicious sign-in, confident AI</p>
+                    <p className="card-kicker">Case 001 · {defaultCase.domain}</p>
+                    <p className="card-heading">{casePackage.title}</p>
                   </div>
                 </div>
                 <div className="preview-metrics">
-                  <div>
-                    <strong>14</strong>
-                    <span>Evidence records</span>
-                  </div>
-                  <div>
-                    <strong>05</strong>
-                    <span>Claims to review</span>
-                  </div>
-                  <div>
-                    <strong>25</strong>
-                    <span>Minutes estimated</span>
-                  </div>
+                  {previewMetrics.map((metric) => (
+                    <div key={metric.label}>
+                      <strong>{String(metric.value).padStart(2, '0')}</strong>
+                      <span>{metric.label}</span>
+                    </div>
+                  ))}
                 </div>
                 <div className="triage-preview">
                   <span className="draft-chip">Prewritten simulation</span>
-                  <p>“Exactly 423 CRM records were exfiltrated.”</p>
+                  <p>“{previewSentence}”</p>
                   <small>Can the supplied evidence actually establish that?</small>
                 </div>
                 <p className="planned-label">Draft content · Practitioner review pending</p>

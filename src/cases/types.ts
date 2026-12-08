@@ -17,6 +17,8 @@ export interface TriageClaim {
   id: string;
   statement: string;
   context: string;
+  /** The exact simulated triage-summary sentence this claim tests, if any. */
+  triageSentence?: string;
 }
 
 export type CaseStatus = 'draft' | 'reviewed' | 'released';
