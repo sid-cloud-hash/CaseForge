@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { case001 } from '../../cases/case-001/case';
+import { case002 } from '../../cases/case-002/case';
 import {
   attemptProgress,
+  attemptScore,
+  exportAttempt,
+  importAttempt,
   clearAllAttempts,
   loadAttempt,
   newAttempt,
@@ -68,5 +72,53 @@ describe('local attempt storage', () => {
     expect(attemptProgress(case001)).toBe('not-started');
     expect(window.localStorage.getItem('caseforge:attempt:CF-001@0.0.1')).toBeNull();
     expect(window.localStorage.getItem('unrelated')).toBe('keep');
+  });
+});
+
+describe('attempt files', () => {
+  const attempt = {
+    ...newAttempt(case001),
+    step: 'claims' as const,
+    decisions: { 'CLM-01': 'supported' as const },
+    citations: { 'CLM-01': ['EVT-1041'] },
+  };
+
+  it('round-trips an exported attempt', () => {
+    expect(importAttempt(case001, exportAttempt(case001, attempt))).toEqual({ attempt });
+  });
+
+  it('rejects files for another case, another version, or another format', () => {
+    expect(importAttempt(case002, exportAttempt(case001, attempt))).toHaveProperty('error');
+    const stale = JSON.parse(exportAttempt(case001, attempt));
+    stale.caseVersion = '0.0.0-old';
+    expect(importAttempt(case001, JSON.stringify(stale))).toHaveProperty('error');
+    expect(importAttempt(case001, '{"format":"other"}')).toHaveProperty('error');
+    expect(importAttempt(case001, 'not json')).toHaveProperty('error');
+  });
+
+  it('drops unknown fields from imported attempts', () => {
+    const hostile = JSON.parse(exportAttempt(case001, attempt));
+    hostile.attempt.decisions['CLM-99'] = 'supported';
+    hostile.attempt.citations['CLM-01'].push('EVT-9999');
+    const result = importAttempt(case001, JSON.stringify(hostile));
+    expect(result).toEqual({ attempt });
+  });
+
+  it('reports a score only for submitted attempts', () => {
+    clearAllAttempts();
+    expect(attemptScore(case001)).toBeNull();
+    saveAttempt(case001, attempt);
+    expect(attemptScore(case001)).toBeNull();
+    const decisions = Object.fromEntries(
+      case001.answerKey.map((answer) => [answer.claimId, answer.expectedDecision]),
+    );
+    const citations = Object.fromEntries(
+      case001.answerKey.map((answer) => [answer.claimId, answer.evidenceIds]),
+    );
+    saveAttempt(case001, { ...attempt, decisions, citations, isSubmitted: true, step: 'results' });
+    expect(attemptScore(case001)).toBe(
+      case001.claims.length * (case001.scoring.labelPoints + case001.scoring.citationPoints),
+    );
+    clearAllAttempts();
   });
 });

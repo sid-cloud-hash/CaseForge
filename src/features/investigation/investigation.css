@@ -1433,3 +1433,50 @@
     transition: none;
   }
 }
+
+.progress-file-actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
+/* The file input is visually hidden, so show its keyboard focus on the visible label. */
+.progress-file-actions label:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.progress-file-status {
+  max-width: 18rem;
+  margin: 0;
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.progress-file-status:empty {
+  display: none;
+}
+
+/* On the report step, print only the learner's report so "Save as PDF" yields a clean document. */
+@media print {
+  :where(body:has(.report-preview) *) {
+    visibility: hidden;
+  }
+
+  .report-preview,
+  .report-preview * {
+    visibility: visible;
+  }
+
+  .report-preview {
+    position: absolute;
+    inset: 0 0 auto;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .report-preview pre {
+    max-height: none;
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+}

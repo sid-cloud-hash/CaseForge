@@ -2,7 +2,12 @@ import { useMemo, useState } from 'react';
 import '../investigation/investigation.css';
 import { maximumScore } from '../../cases/grading';
 import type { CasePackage } from '../../cases/types';
-import { attemptProgress, clearAllAttempts, type Progress } from '../investigation/attempt';
+import {
+  attemptProgress,
+  attemptScore,
+  clearAllAttempts,
+  type Progress,
+} from '../investigation/attempt';
 import './library.css';
 
 const progressText: Record<Progress, string> = {
@@ -25,7 +30,10 @@ export default function Library({
 
   const domains = useMemo(() => [...new Set(cases.map((item) => item.domain))], [cases]);
   const progress = useMemo(
-    () => new Map(cases.map((item) => [item.id, attemptProgress(item)])),
+    () =>
+      new Map(
+        cases.map((item) => [item.id, { state: attemptProgress(item), score: attemptScore(item) }]),
+      ),
     // revision re-reads storage after "clear saved progress".
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cases, revision],
@@ -129,16 +137,18 @@ export default function Library({
               <span className="draft-chip">Draft · review pending</span>
               {item.agentTrace?.length ? <span className="draft-chip">AI agent trace</span> : null}
               <span className="case-progress">
-                {progressText[progress.get(item.id) ?? 'not-started']}
+                {progressText[progress.get(item.id)?.state ?? 'not-started']}
+                {progress.get(item.id)?.score != null &&
+                  ` · ${progress.get(item.id)?.score}/${maximumScore(item)}`}
               </span>
             </div>
             <button
-              aria-label={`${progress.get(item.id) === 'not-started' ? 'Open case' : 'Resume case'} ${item.id}: ${item.title}`}
+              aria-label={`${progress.get(item.id)?.state === 'not-started' ? 'Open case' : 'Resume case'} ${item.id}: ${item.title}`}
               className="button-primary"
               onClick={() => onOpen(item.id)}
               type="button"
             >
-              {progress.get(item.id) === 'not-started' ? 'Open case' : 'Resume case'}{' '}
+              {progress.get(item.id)?.state === 'not-started' ? 'Open case' : 'Resume case'}{' '}
               <span aria-hidden="true">→</span>
             </button>
           </li>

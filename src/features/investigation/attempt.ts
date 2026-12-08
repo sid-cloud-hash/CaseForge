@@ -1,3 +1,4 @@
+import { gradeCase } from '../../cases/grading';
 import type { CasePackage, EvidenceDecision } from '../../cases/types';
 
 export type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
@@ -150,4 +151,47 @@ export function attemptProgress(pkg: CasePackage): Progress {
   const attempt = loadAttempt(pkg);
   if (!attempt) return 'not-started';
   return attempt.isSubmitted ? 'submitted' : 'in-progress';
+}
+
+/** Score of the saved attempt, or null when nothing has been submitted. */
+export function attemptScore(pkg: CasePackage): number | null {
+  const attempt = loadAttempt(pkg);
+  return attempt?.isSubmitted ? gradeCase(pkg, attempt).score : null;
+}
+
+const fileFormat = 'caseforge-attempt';
+
+/** Portable copy of one attempt, so a learner can back up or move their work between browsers. */
+export function exportAttempt(pkg: CasePackage, attempt: Attempt): string {
+  return JSON.stringify(
+    { format: fileFormat, formatVersion: 1, caseId: pkg.id, caseVersion: pkg.version, attempt },
+    null,
+    2,
+  );
+}
+
+/** Imported files are untrusted: the case must match and the attempt is rebuilt via parseAttempt. */
+export function importAttempt(
+  pkg: CasePackage,
+  text: string,
+): { attempt: Attempt } | { error: string } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: 'That file is not valid JSON.' };
+  }
+  if (!isRecord(data) || data.format !== fileFormat) {
+    return { error: 'That file is not a CaseForge progress file.' };
+  }
+  if (data.caseId !== pkg.id) {
+    return { error: `That file is for case ${String(data.caseId)}, not ${pkg.id}.` };
+  }
+  if (data.caseVersion !== pkg.version) {
+    return {
+      error: `That file was saved for version ${String(data.caseVersion)} of this case; the current version is ${pkg.version}. Start fresh instead.`,
+    };
+  }
+  const attempt = parseAttempt(pkg, JSON.stringify(data.attempt ?? null));
+  return attempt ? { attempt } : { error: 'That file contains no readable progress.' };
 }

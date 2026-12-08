@@ -817,3 +817,12 @@ textarea:focus-visible {
     transition: none;
   }
 }
+
+.error-screen {
+  display: grid;
+  max-width: 36rem;
+  gap: var(--space-4);
+  justify-items: start;
+  margin: 20vh auto;
+  padding: 0 var(--space-5);
+}

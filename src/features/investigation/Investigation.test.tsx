@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { case001 } from '../../cases/case-001/case';
+import { exportAttempt, newAttempt } from './attempt';
 import Investigation from './Investigation';
 
 const view = () => <Investigation casePackage={case001} onBack={() => undefined} />;
@@ -215,5 +216,26 @@ describe('Case 001 investigation workflow', () => {
     const checks = screen.getByRole('region', { name: 'Report checks' });
     expect(checks).toHaveTextContent('EVT-9999 is not in this evidence pack.');
     expect(checks).toHaveTextContent(/not a completed transfer/);
+  });
+
+  it('restores progress from an exported file and rejects foreign files', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(view());
+    const input = screen.getByLabelText('Import progress');
+
+    await user.upload(
+      input,
+      new File(['{"format":"nope"}'], 'x.json', { type: 'application/json' }),
+    );
+    expect(
+      await screen.findByText('That file is not a CaseForge progress file.'),
+    ).toBeInTheDocument();
+
+    const saved = exportAttempt(case001, { ...newAttempt(case001), step: 'evidence' });
+    await user.upload(input, new File([saved], 'p.json', { type: 'application/json' }));
+    expect(await screen.findByText('Progress restored from file.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Explore the evidence pack.' })).toBeInTheDocument();
+    window.localStorage.clear();
   });
 });

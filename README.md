@@ -4,7 +4,7 @@
 
 CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Current status:** Four synthetic, formative cases are implemented (identity/SaaS, email and endpoint, endpoint, and an AI agent tool-trace audit), with a case library, evidence citation per claim, a label-and-citation scoring rubric, deterministic report checks, local autosave, and local Markdown report export. Every case is a draft pending independent SOC practitioner review.
+> **Current status:** Four synthetic, formative cases are implemented (identity/SaaS, email and endpoint, endpoint, and an AI agent tool-trace audit), with a case library, evidence citation per claim, a label-and-citation scoring rubric, deterministic report checks, local autosave with progress export/import, per-case progress in the library, and local Markdown or print-to-PDF report export. Every case is a draft pending independent SOC practitioner review.
 
 ## Approved product direction
 
@@ -79,13 +79,15 @@ The Windows installer is unsigned and retained as a CI artifact for review; it i
 ## Project structure
 
 - `src/App.tsx` — accessible application overview and learner entry.
-- `src/cases/case-001/` — synthetic case evidence, claims, answer key, and grading logic.
-- `src/features/investigation/` — evidence explorer, claim review, feedback, and report workflow.
+- `src/cases/` — shared case-package types, the generic grader, and one folder per synthetic case.
+- `src/features/library/` — case library with search, domain filter, and local progress.
+- `src/features/investigation/` — evidence explorer, claim review, feedback, report workflow, local attempt storage, and report checks.
+- `src/ErrorBoundary.tsx` — recovery screen for unexpected errors.
 - `src/styles/` — design tokens and global responsive styles.
 - `src/test/` — shared test setup.
 - `src-tauri/` — minimal Tauri desktop shell, Windows bundle configuration, and Cargo lockfile.
 - `tests/e2e/` — Playwright browser smoke tests.
-- `docs/` — product, architecture, security, content, and quality guidance.
+- `docs/` — product, architecture, security, content, and quality guidance. Roadmap status against the product assessment is in [docs/ASSESSMENT_STATUS.md](docs/ASSESSMENT_STATUS.md).
 - `.github/workflows/ci.yml` — continuous integration; no deployment step.
 - `.github/workflows/windows-installer.yml` — Windows installer build and CI artifact; no release or deployment step.
 

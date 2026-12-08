@@ -9,6 +9,8 @@ import type {
 } from '../../cases/types';
 import {
   clearAttempt,
+  exportAttempt,
+  importAttempt,
   loadAttempt,
   newAttempt,
   saveAttempt,
@@ -133,8 +135,8 @@ function safeFilename(value: string): string {
   return cleaned || 'caseforge-report';
 }
 
-function downloadMarkdown(filename: string, markdown: string): void {
-  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+function downloadFile(filename: string, content: string, type: string): void {
+  const blob = new Blob([content], { type: `${type};charset=utf-8` });
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
@@ -702,7 +704,7 @@ function ReportBuilder({
 
   function handleDownload() {
     const filename = `${safeFilename(pkg.id)}-analyst-report.md`;
-    downloadMarkdown(filename, markdown);
+    downloadFile(filename, markdown, 'text/markdown');
     setDownloadStatus(
       'Markdown report downloaded. Your notes stay in this browser and were not uploaded.',
     );
@@ -811,6 +813,9 @@ function ReportBuilder({
             <button className="button-secondary" onClick={onBack} type="button">
               Back to feedback
             </button>
+            <button className="button-secondary" onClick={() => window.print()} type="button">
+              Print or save as PDF
+            </button>
             <button className="button-primary" type="submit">
               Download Markdown <span aria-hidden="true">↓</span>
             </button>
@@ -860,6 +865,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
   // Probe once: storage that rejects the first write (private mode, disabled) will not recover mid-session.
   const [storageWorks] = useState(() => saveAttempt(pkg, attempt));
   const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
+  const [progressStatus, setProgressStatus] = useState('');
 
   const currentIndex = steps.findIndex((item) => item.id === step);
   const answeredCount = Object.keys(decisions).length;
@@ -909,6 +915,31 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
     setAttempt(newAttempt(pkg));
   }
 
+  function downloadProgress() {
+    downloadFile(
+      `${safeFilename(pkg.id)}-progress.json`,
+      exportAttempt(pkg, attempt),
+      'application/json',
+    );
+    setProgressStatus('Progress file downloaded. It stays on your device.');
+  }
+
+  async function uploadProgress(file: File | undefined) {
+    if (!file) return;
+    // Generous ceiling for a 4,000-character report; anything bigger is not a progress file.
+    if (file.size > 200_000) {
+      setProgressStatus('That file is too large to be a CaseForge progress file.');
+      return;
+    }
+    const result = importAttempt(pkg, await file.text());
+    if ('error' in result) {
+      setProgressStatus(result.error);
+      return;
+    }
+    setAttempt(result.attempt);
+    setProgressStatus('Progress restored from file.');
+  }
+
   function changeReport(field: keyof ReportDraft, value: string) {
     setAttempt((current) => ({ ...current, report: { ...current.report, [field]: value } }));
   }
@@ -947,6 +978,26 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
               ? 'Progress saved in this browser only'
               : 'Browser storage unavailable · progress not saved'}
           </span>
+          <div className="progress-file-actions">
+            <button className="text-button" onClick={downloadProgress} type="button">
+              Export progress
+            </button>
+            <label className="text-button">
+              Import progress
+              <input
+                accept="application/json,.json"
+                className="visually-hidden"
+                onChange={(event) => {
+                  void uploadProgress(event.currentTarget.files?.[0]);
+                  event.currentTarget.value = '';
+                }}
+                type="file"
+              />
+            </label>
+          </div>
+          <p aria-live="polite" className="progress-file-status">
+            {progressStatus}
+          </p>
         </div>
       </div>
 
