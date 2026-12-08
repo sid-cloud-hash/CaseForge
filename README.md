@@ -4,7 +4,7 @@
 
 CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Current status:** One synthetic, formative Case 001 investigation is implemented, including evidence review, claim feedback, and local Markdown report export. The case is still a draft pending independent SOC practitioner review.
+> **Current status:** Four synthetic, formative cases are implemented (identity/SaaS, email and endpoint, endpoint, and an AI agent tool-trace audit), with a case library, evidence citation per claim, a label-and-citation scoring rubric, deterministic report checks, local autosave, and local Markdown report export. Every case is a draft pending independent SOC practitioner review.
 
 ## Approved product direction
 
@@ -97,7 +97,7 @@ The repeatable ChatGPT + GitHub Copilot workflow, responsibilities, review gates
 
 - Use synthetic case data only; never commit secrets or real incident data.
 - Treat user-entered content as untrusted and render it safely.
-- Learner answers, notes, scores, and report text must remain local and must not be persisted or transmitted.
+- Learner answers, notes, scores, and report text must remain local. They are saved only in browser storage and are never transmitted.
 - Clearly distinguish implemented functionality from planned roadmap work.
 - Independent SOC practitioner review is required before commercial release.
 
