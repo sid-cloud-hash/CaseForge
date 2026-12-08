@@ -241,3 +241,38 @@ test('asks before discarding work and warns before unload', async ({ page }) => 
   expect(dialog.type()).toBe('beforeunload');
   await dialog.accept();
 });
+
+test('gives report inputs a solid focus outline and small controls 24px targets', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openClaimAudit(page);
+  await chooseDecisions(page, wrongDecisions);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+
+  const expectTarget = async (target: Locator) => {
+    const box = await target.boundingBox();
+    expect(box?.height, `${target} height`).toBeGreaterThanOrEqual(24);
+  };
+  await expectTarget(page.locator('.feedback-alternatives summary').first());
+
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  const primaryNav = page.getByRole('navigation', { name: 'Primary' });
+  await expectTarget(primaryNav.getByRole('button', { name: 'Overview' }));
+  await expectTarget(primaryNav.getByRole('link', { name: 'Method' }));
+  await expectTarget(page.getByRole('button', { name: /Back to CaseForge/ }));
+  await expectTarget(page.getByRole('button', { name: /Reset this practice case/ }));
+
+  const title = page.getByLabel('Report title');
+  await title.focus();
+  const [outline, focusColor] = await title.evaluate((element) => {
+    const sample = document.createElement('span');
+    sample.style.color = 'var(--color-focus)';
+    document.body.append(sample);
+    const color = getComputedStyle(sample).color;
+    sample.remove();
+    const style = getComputedStyle(element);
+    return [`${style.outlineStyle} ${style.outlineColor}`, color];
+  });
+  expect(outline).toBe(`solid ${focusColor}`);
+});

@@ -141,6 +141,13 @@ a:focus-visible {
   color: var(--color-ink-muted);
 }
 
+.primary-nav a,
+.primary-nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .primary-nav a:hover,
 .text-link:hover {
   color: var(--color-accent-hover);
