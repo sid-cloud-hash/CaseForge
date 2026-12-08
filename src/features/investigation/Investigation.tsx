@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { case001AnswerKey } from '../../cases/case-001/answer-key';
 import { case001 } from '../../cases/case-001/case';
-import { gradeCase001 } from '../../cases/case-001/grading';
-import type { EvidenceDecision, EvidenceRecord } from '../../cases/case-001/types';
+import type { EvidenceDecision, EvidenceRecord } from '../../cases/types';
+import { grade, maximumScore } from '../../lib/grading/grade';
 import './investigation.css';
 
 type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
@@ -380,7 +381,7 @@ function ResultsView({
   onContinue: () => void;
   onRetry: () => void;
 }) {
-  const result = gradeCase001(decisions);
+  const result = grade(case001.claims, case001AnswerKey, case001.scoring, decisions);
   const correctPercentage = result.score ?? 0;
 
   return (
@@ -414,7 +415,7 @@ function ResultsView({
 
       <div className="feedback-list">
         {case001.claims.map((claim) => {
-          const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
+          const answer = case001AnswerKey.find((entry) => entry.claimId === claim.id);
           const submitted = decisions[claim.id];
           const correct = submitted === answer?.expectedDecision;
 
@@ -478,7 +479,7 @@ function buildReportMarkdown(
   score: number | null,
 ): string {
   const claimLines = case001.claims.map((claim) => {
-    const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
+    const answer = case001AnswerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
     const citations = answer?.evidenceIds.join(', ') ?? 'None';
     const match = !decision
@@ -540,7 +541,7 @@ function ReportBuilder({
   onBack: () => void;
   onRestart: () => void;
 }) {
-  const result = gradeCase001(decisions);
+  const result = grade(case001.claims, case001AnswerKey, case001.scoring, decisions);
   const markdown = buildReportMarkdown(draft, decisions, result.score);
   const [downloadStatus, setDownloadStatus] = useState('');
 
@@ -690,7 +691,9 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
     setFurthestIndex(currentIndex);
   }
   const answeredCount = Object.keys(decisions).length;
-  const result = isSubmitted ? gradeCase001(decisions) : null;
+  const result = isSubmitted
+    ? grade(case001.claims, case001AnswerKey, case001.scoring, decisions)
+    : null;
   const hasWork = answeredCount > 0 || reportDraft !== initialReport;
 
   useEffect(() => {
@@ -862,7 +865,7 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
             </div>
             <div className="brief-stat">
               <span>Exercise score</span>
-              <strong>{case001.scoring.maximumScore}</strong>
+              <strong>{maximumScore(case001.claims, case001.scoring)}</strong>
               <small>Points · formative rubric</small>
             </div>
             <div className="brief-aside-note">

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { grade } from '../../lib/grading/grade';
+import type { EvidenceDecision } from '../types';
+import { case001AnswerKey } from './answer-key';
 import { case001 } from './case';
-import { gradeCase001 } from './grading';
-import type { EvidenceDecision } from './types';
+
+const gradeCase001 = (decisions: Partial<Record<string, EvidenceDecision>>) =>
+  grade(case001.claims, case001AnswerKey, case001.scoring, decisions);
 
 const decisions: EvidenceDecision[] = ['supported', 'contradicted', 'not-established'];
 
@@ -29,7 +33,7 @@ describe('Case 001 content integrity', () => {
 
   it('has exactly one answer-key entry for every claim', () => {
     const claimIds = case001.claims.map((claim) => claim.id);
-    const answerIds = case001.answerKey.map((answer) => answer.claimId);
+    const answerIds = case001AnswerKey.map((answer) => answer.claimId);
 
     expect(answerIds).toHaveLength(claimIds.length);
     expect(new Set(answerIds).size).toBe(answerIds.length);
@@ -39,7 +43,7 @@ describe('Case 001 content integrity', () => {
   it('references only evidence records that exist', () => {
     const evidenceIds = new Set(case001.evidence.map((record) => record.id));
 
-    for (const answer of case001.answerKey) {
+    for (const answer of case001AnswerKey) {
       expect(answer.evidenceIds.length).toBeGreaterThan(0);
       for (const evidenceId of answer.evidenceIds) {
         expect(evidenceIds.has(evidenceId)).toBe(true);
@@ -48,7 +52,7 @@ describe('Case 001 content integrity', () => {
   });
 
   it('provides a rationale and limitation for every expected answer', () => {
-    for (const answer of case001.answerKey) {
+    for (const answer of case001AnswerKey) {
       expect(answer.rationale.trim().length).toBeGreaterThan(20);
       expect(answer.limitation.trim().length).toBeGreaterThan(20);
       expect(answer.whyAlternativesAreWeaker.trim().length).toBeGreaterThan(20);
@@ -68,10 +72,9 @@ describe('Case 001 content integrity', () => {
   });
 
   it('keeps the scoring total consistent with the number of claims', () => {
-    expect(case001.scoring.claimCount).toBe(case001.claims.length);
-    expect(case001.scoring.pointsPerClaim * case001.claims.length).toBe(
-      case001.scoring.maximumScore,
-    );
+    const result = gradeCase001({});
+    expect(result.claimCount).toBe(case001.claims.length);
+    expect(case001.scoring.pointsPerClaim * case001.claims.length).toBe(result.maximumScore);
   });
 });
 

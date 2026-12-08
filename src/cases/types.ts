@@ -28,6 +28,9 @@ export interface ClaimAnswer {
   whyAlternativesAreWeaker: string;
 }
 
+/** Instructor-only: kept in each case's answer-key.ts, apart from learner-facing content. */
+export type AnswerKey = ClaimAnswer[];
+
 export interface CaseCoverage {
   includedSources: string[];
   notProvided: string[];
@@ -50,12 +53,9 @@ export interface CasePackage {
   };
   evidence: EvidenceRecord[];
   claims: TriageClaim[];
-  answerKey: ClaimAnswer[];
   coverage: CaseCoverage;
   scoring: {
     pointsPerClaim: number;
-    claimCount: number;
-    maximumScore: number;
     method: string;
     interpretation: string;
   };
