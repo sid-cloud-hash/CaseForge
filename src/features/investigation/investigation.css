@@ -403,6 +403,12 @@
   margin-bottom: var(--space-2);
 }
 
+.investigation-page [tabindex='-1']:focus {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 6px;
+  border-radius: var(--radius-sm);
+}
+
 .step-intro p:not(.detail-kicker) {
   max-width: 48rem;
   margin: 0;

@@ -191,6 +191,15 @@ test('keeps the CaseForge overview usable at mobile width', async ({ page }) => 
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 375);
 });
 
+test('serves a valid crawl policy for the public site', async ({ request }) => {
+  const response = await request.get('/robots.txt');
+
+  expect(response.ok()).toBe(true);
+  expect((await response.text()).replaceAll('\r\n', '\n').trimEnd()).toBe(
+    'User-agent: *\nAllow: /',
+  );
+});
+
 test('filters evidence, announces empty results, and recovers', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Start the free case/ }).click();
@@ -248,14 +257,23 @@ test('completes the full learner journey using only the keyboard', async ({ page
   const startButton = page.getByRole('button', { name: /Start the free case/ });
   await tabTo(page, startButton);
   await page.keyboard.press('Enter');
+  const caseTitle = page.getByRole('heading', { name: 'Suspicious sign-in, confident AI' });
+  await expect(caseTitle).toBeFocused();
+  await expect(caseTitle).toHaveCSS('outline-width', '3px');
 
   const beginButton = page.getByRole('button', { name: /Begin evidence review/ });
   await tabTo(page, beginButton);
   await page.keyboard.press('Enter');
+  const evidenceTitle = page.getByRole('heading', { name: 'Explore the evidence pack.' });
+  await expect(evidenceTitle).toBeFocused();
+  await expect(evidenceTitle).toHaveCSS('outline-width', '3px');
 
   const continueButton = page.getByRole('button', { name: /Continue to claim audit/ });
   await tabTo(page, continueButton);
   await page.keyboard.press('Enter');
+  const claimsTitle = page.getByRole('heading', { name: 'Which statements survive scrutiny?' });
+  await expect(claimsTitle).toBeFocused();
+  await expect(claimsTitle).toHaveCSS('outline-width', '3px');
 
   for (const [claimId, label] of expectedDecisions) {
     const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
@@ -267,10 +285,18 @@ test('completes the full learner journey using only the keyboard', async ({ page
   const submitButton = page.getByRole('button', { name: /Check my analysis/ });
   await tabTo(page, submitButton);
   await page.keyboard.press('Enter');
+  const feedbackTitle = page.getByRole('heading', {
+    name: 'Review the reasoning, not just the score.',
+  });
+  await expect(feedbackTitle).toBeFocused();
+  await expect(feedbackTitle).toHaveCSS('outline-width', '3px');
 
   const reportButton = page.getByRole('button', { name: /Build your analyst report/ });
   await tabTo(page, reportButton);
   await page.keyboard.press('Enter');
+  const reportTitle = page.getByRole('heading', { name: 'Build your analyst report.' });
+  await expect(reportTitle).toBeFocused();
+  await expect(reportTitle).toHaveCSS('outline-width', '3px');
 
   const findings = page.getByLabel('Findings and rationale');
   await tabTo(page, findings);
