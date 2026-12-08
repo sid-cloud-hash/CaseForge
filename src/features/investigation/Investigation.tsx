@@ -668,7 +668,12 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
 
+  const [furthestIndex, setFurthestIndex] = useState(0);
+
   const currentIndex = steps.findIndex((item) => item.id === step);
+  if (currentIndex > furthestIndex) {
+    setFurthestIndex(currentIndex);
+  }
   const answeredCount = Object.keys(decisions).length;
   const result = isSubmitted ? gradeCase001(decisions) : null;
   const hasWork = answeredCount > 0 || reportDraft !== initialReport;
@@ -717,6 +722,7 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
       return;
     }
     setStep('brief');
+    setFurthestIndex(0);
     setDecisions({});
     setIsSubmitted(false);
     setSelectedEvidenceId(case001.evidence[0]?.id ?? '');
@@ -766,8 +772,13 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
       <nav aria-label="Investigation steps" className="investigation-stepper">
         {steps.map((item, index) => {
           const isCurrent = item.id === step;
-          const isComplete = index < currentIndex || (item.id === 'claims' && isSubmitted);
-          const isAvailable = index <= currentIndex || (isSubmitted && index <= 4);
+          // Steps stay open once reached; Feedback and Report also need a current submission.
+          const needsSubmission = item.id === 'results' || item.id === 'report';
+          const isAvailable = index <= furthestIndex && (!needsSubmission || isSubmitted);
+          const isComplete =
+            (index < furthestIndex &&
+              (item.id === 'brief' || item.id === 'evidence' || isSubmitted)) ||
+            (item.id === 'claims' && isSubmitted);
 
           return (
             <button

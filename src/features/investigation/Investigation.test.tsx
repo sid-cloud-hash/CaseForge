@@ -29,6 +29,32 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
 
+  it('keeps reached steps available after going back with the stepper', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+    const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
+    const stepButton = (label: string) =>
+      within(stepper).getByRole('button', { name: new RegExp(`${label}$`) });
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await user.click(stepButton('Brief'));
+
+    expect(stepButton('Evidence')).toBeEnabled();
+    expect(stepButton('Claim audit')).toBeEnabled();
+    expect(stepButton('Feedback')).toBeDisabled();
+
+    await user.click(stepButton('Claim audit'));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.click(stepButton('Evidence'));
+
+    expect(stepButton('Claim audit')).toBeEnabled();
+    expect(stepButton('Feedback')).toBeEnabled();
+    expect(stepButton('Report')).toBeEnabled();
+  });
+
   it('allows evidence search and exposes record limitations', async () => {
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);
