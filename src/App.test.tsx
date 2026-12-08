@@ -74,3 +74,16 @@ describe('CaseForge learner entry', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('CaseForge landing preview', () => {
+  it('derives the case preview from the registered case data', () => {
+    render(<App />);
+    const preview = screen.getByRole('complementary', { name: 'Case 001 preview' });
+
+    expect(within(preview).getByText('Suspicious sign-in, confident AI')).toBeInTheDocument();
+    expect(preview).toHaveTextContent('14Evidence records05Claims to review25Minutes estimated');
+    expect(
+      within(preview).getByText('“Exactly 423 CRM records were exfiltrated.”'),
+    ).toBeInTheDocument();
+  });
+});

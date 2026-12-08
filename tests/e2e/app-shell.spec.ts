@@ -1,6 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectedDecisions, submitExpectedDecisions } from './helpers';
+import { defaultCase } from '../../src/cases';
+import { safeFilename } from '../../src/lib/report/report';
+import {
+  chooseDecisions,
+  expectedDecisions,
+  oneWrongDecisions,
+  oneWrongResult,
+  openClaimAudit,
+  submitExpectedDecisions,
+} from './helpers';
 
 declare global {
   interface Window {
@@ -370,6 +379,38 @@ test('completes the learner journey at 320px without horizontal page overflow', 
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
   await expectNoHorizontalOverflow(page);
   await expect(page.getByRole('heading', { name: 'Build your analyst report.' })).toBeVisible();
+});
+
+test('exports a one-wrong analysis at 320px without horizontal page overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await openClaimAudit(page);
+  await chooseDecisions(page, oneWrongDecisions);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expect(page.locator('.score-ring strong')).toHaveText(String(oneWrongResult.score));
+  await expect(page.locator('.feedback-status', { hasText: 'Review' })).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await page.getByLabel('Findings and rationale').fill('Narrow-screen learner findings.');
+  await expectNoHorizontalOverflow(page);
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download Markdown/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(
+    `${safeFilename(defaultCase.casePackage.id)}-analyst-report.md`,
+  );
+  const path = await download.path();
+  if (!path) {
+    throw new Error('Expected the report download to be available');
+  }
+  const markdown = await readFile(path, 'utf8');
+  expect(markdown).toContain(
+    `- Claim-label score: ${oneWrongResult.score}/${oneWrongResult.maximumScore} (practice rubric only)`,
+  );
+  expect(markdown.match(/Differs from the answer key/g)).toHaveLength(1);
+  expect(markdown).toContain('Narrow-screen learner findings.');
+  await expectNoHorizontalOverflow(page);
 });
 
 test('keeps the investigation usable at a 200% zoom-equivalent viewport', async ({ page }) => {

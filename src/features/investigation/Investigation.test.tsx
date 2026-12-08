@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import * as case001 from '../../cases/case-001';
 import Investigation from './Investigation';
 
 async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>) {
@@ -20,7 +21,7 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
 
 describe('Case 001 investigation workflow', () => {
   it('shows the synthetic case brief and its learning objectives', () => {
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     expect(screen.getByText('Scenario briefing')).toBeInTheDocument();
     expect(
@@ -31,7 +32,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('keeps reached steps available after going back with the stepper', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
     const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
     const stepButton = (label: string) =>
       within(stepper).getByRole('button', { name: new RegExp(`${label}$`) });
@@ -57,7 +58,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('allows evidence search and exposes record limitations', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     expect(document.activeElement).toBe(
@@ -81,7 +82,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('asks for resubmission after decisions change following feedback', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -103,7 +104,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('requires all five claims to be classified before revealing feedback', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -137,7 +138,7 @@ describe('Case 001 investigation workflow', () => {
   it('clears decisions on retry and report notes on reset', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -171,7 +172,7 @@ describe('Case 001 investigation workflow', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const onWorkChange = vi.fn();
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} onWorkChange={onWorkChange} />);
+    render(<Investigation {...case001} onBack={() => undefined} onWorkChange={onWorkChange} />);
 
     const unload = () => {
       const event = new Event('beforeunload', { cancelable: true });
@@ -195,7 +196,7 @@ describe('Case 001 investigation workflow', () => {
 
   it("builds a local report preview with the learner's own reasoning", async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -225,7 +226,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('strips bidi and zero-width control characters from exported text', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(<Investigation {...case001} onBack={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -243,5 +244,21 @@ describe('Case 001 investigation workflow', () => {
     const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
     expect(preview).toContain('safetext https://example.test/a');
     expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
+  });
+});
+
+describe('Triage failure-mode labels', () => {
+  it('shows each claim’s failure mode only after submission', async () => {
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(screen.queryByText(/Triage pattern:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getAllByText(/^Triage pattern:/)).toHaveLength(5);
+    expect(screen.getByText('Triage pattern: Outcome inversion')).toBeInTheDocument();
   });
 });

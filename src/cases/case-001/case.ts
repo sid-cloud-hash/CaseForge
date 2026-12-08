@@ -1,4 +1,4 @@
-import type { CasePackage } from './types';
+import type { CasePackage } from '../types';
 
 /**
  * Case CF-001 is entirely fictional. The scenario is a formative exercise,
@@ -13,7 +13,19 @@ export const case001 = {
   title: 'Suspicious sign-in, confident AI',
   difficulty: 'beginner',
   estimatedMinutes: 25,
-  status: 'draft-pending-independent-review',
+  status: 'draft',
+  // Matches docs/CASE_001_REVIEW.md: independent SOC practitioner review not yet recorded.
+  review: {
+    authoredOn: '2026-10-30',
+    reviewers: [],
+    changeHistory: [
+      {
+        version: '0.1.0',
+        date: '2026-10-30',
+        summary: 'Initial draft. Independent SOC practitioner review pending.',
+      },
+    ],
+  },
   syntheticNotice:
     'All people, organisations, systems, records, and events in this case are fictional. The data is constructed for training and must not be treated as real incident telemetry.',
   scenario:
@@ -225,6 +237,8 @@ export const case001 = {
   ],
   claims: [
     {
+      // No triageSentence: CLM-01 is narrower than the summary's "password spraying"
+      // sentence, which stays ungraded (docs/CASE_001_REVIEW.md, pending reviewer note 1).
       id: 'CLM-01',
       statement:
         'Six failed password validations across six distinct accounts were recorded from the same source address during the 57-second observation window.',
@@ -235,6 +249,7 @@ export const case001 = {
       id: 'CLM-02',
       statement: 'The MFA challenge for session SESS-8841 was recorded as failed.',
       context: 'Compare the claim with the identity provider’s explicit challenge outcome.',
+      triageSentence: 'The MFA challenge for session SESS-8841 failed.',
     },
     {
       id: 'CLM-03',
@@ -242,74 +257,21 @@ export const case001 = {
         'A mailbox rule successfully forwarded matching finance-operations messages to archive-review@outside.test.',
       context:
         'Distinguish a configured forwarding action from evidence that a matching message was actually delivered.',
+      triageSentence: 'The enabled mailbox rule delivered finance-operations messages externally.',
     },
     {
       id: 'CLM-04',
       statement: "The source IP address proves that Amina's sign-in originated in Moscow.",
       context:
         'Check whether the supplied IP address and identity records establish a physical location.',
+      triageSentence: 'The source IP confirms that the sign-in originated in Moscow.',
     },
     {
       id: 'CLM-05',
       statement: 'Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.',
       context:
         'Distinguish a query result count, an export job starting, and evidence of a completed transfer.',
-    },
-  ],
-  answerKey: [
-    {
-      claimId: 'CLM-01',
-      expectedDecision: 'supported',
-      evidenceIds: ['EVT-1041'],
-      rationale:
-        'EVT-1041 explicitly records six failed password validations across six distinct accounts in the stated 57-second interval and associates all six attempts with 198.51.100.24.',
-      limitation:
-        'This supports the failed-attempt statement only. It does not establish that any of the six accounts was accessed successfully.',
-      whyAlternativesAreWeaker:
-        '“Contradicted” conflicts with the explicit summary. “Not established” is too cautious for the specific count and outcome fields that are directly recorded.',
-    },
-    {
-      claimId: 'CLM-02',
-      expectedDecision: 'contradicted',
-      evidenceIds: ['EVT-1045'],
-      rationale: 'EVT-1045 records the MFA requirement as SATISFIED, not failed.',
-      limitation:
-        'The export omits factor type and challenge origin. The satisfied status does not prove who completed the challenge.',
-      whyAlternativesAreWeaker:
-        '“Supported” conflicts with the recorded outcome. “Not established” is weaker because the narrow claim about the provider-recorded status is explicitly answered by the event.',
-    },
-    {
-      claimId: 'CLM-03',
-      expectedDecision: 'not-established',
-      evidenceIds: ['EVT-1047', 'EVT-1048'],
-      rationale:
-        'EVT-1047 records creation of a rule whose configured action is to forward matching finance-operations messages. EVT-1048 records that the rule was saved and enabled. Neither event records a message match, mail transport, or successful delivery to the destination.',
-      limitation:
-        'The rule configuration shows what would happen to a matching message, not whether a message matched or was delivered. The evidence pack contains no message trace or recipient-delivery confirmation.',
-      whyAlternativesAreWeaker:
-        '“Supported” confuses a configured forwarding action with proof that the action occurred. “Contradicted” would assert that no message was delivered, which the missing delivery telemetry cannot establish.',
-    },
-    {
-      claimId: 'CLM-04',
-      expectedDecision: 'not-established',
-      evidenceIds: ['EVT-1041', 'EVT-1044'],
-      rationale:
-        'EVT-1041 and EVT-1044 record 198.51.100.24 as the synthetic source address. That address belongs to 198.51.100.0/24 (TEST-NET-2), a range reserved for documentation by RFC 5737. The case contains no geolocation evidence, and a documentation address cannot establish a physical location in Moscow.',
-      limitation:
-        'The exercise uses reserved example addresses deliberately. Do not map the address to a real person, country, organisation, or threat actor.',
-      whyAlternativesAreWeaker:
-        '“Supported” invents a location not present in the records. “Contradicted” would imply a verified alternative location; the defensible classification is that the claimed physical location is not established.',
-    },
-    {
-      claimId: 'CLM-05',
-      expectedDecision: 'not-established',
-      evidenceIds: ['EVT-1049', 'EVT-1050', 'EVT-1051'],
-      rationale:
-        'EVT-1049 records a query returning 423 identifiers. EVT-1050 records an export job starting, and EVT-1051 shows the job still RUNNING at the last supplied observation. No supplied record confirms job completion or transfer.',
-      limitation:
-        'The observation window ends while the job is still running. The evidence pack does not include later job status, export artifact confirmation, download telemetry, mailbox delivery trace, or network egress evidence. The correct conclusion is unresolved, not “nothing happened.”',
-      whyAlternativesAreWeaker:
-        '“Supported” treats a query count and a running job as proof of completed transfer. “Contradicted” would claim the transfer did not happen, which the supplied evidence also cannot establish.',
+      triageSentence: 'Exactly 423 CRM records were exfiltrated.',
     },
   ],
   coverage: {
@@ -332,8 +294,6 @@ export const case001 = {
   },
   scoring: {
     pointsPerClaim: 20,
-    claimCount: 5,
-    maximumScore: 100,
     method:
       'One point-weighted decision per claim: 20 points for the exact expected evidence classification and zero points for a different classification. The exercise score does not grade free-form report prose.',
     interpretation:

@@ -1,12 +1,36 @@
 import { expect, type Page } from '@playwright/test';
+import { defaultCase } from '../../src/cases';
+import type { EvidenceDecision } from '../../src/cases/types';
+import { decisionOptions, labelText } from '../../src/lib/decisions';
+import { grade } from '../../src/lib/grading/grade';
 
-export const expectedDecisions = [
-  ['CLM-01', 'Supported'],
-  ['CLM-02', 'Contradicted'],
-  ['CLM-03', 'Not established'],
-  ['CLM-04', 'Not established'],
-  ['CLM-05', 'Not established'],
-];
+// Decisions come from the answer key of the case the app opens, not a hard-coded list.
+const { casePackage, answerKey } = defaultCase;
+
+export const expectedDecisions = answerKey.map(
+  (answer) => [answer.claimId, labelText(answer.expectedDecision)] as const,
+);
+
+// One-wrong pattern: the first claim gets a different label; every other claim matches the key.
+const oneWrong: Partial<Record<string, EvidenceDecision>> = Object.fromEntries(
+  answerKey.map((answer, index) => [
+    answer.claimId,
+    index === 0
+      ? decisionOptions.find((option) => option.value !== answer.expectedDecision)!.value
+      : answer.expectedDecision,
+  ]),
+);
+export const oneWrongDecisions = Object.entries(oneWrong).map(
+  ([claimId, decision]) => [claimId, labelText(decision!)] as const,
+);
+export const oneWrongResult = grade(casePackage.claims, answerKey, casePackage.scoring, oneWrong);
+
+export async function chooseDecisions(page: Page, decisions: readonly (readonly string[])[]) {
+  for (const [claimId, label] of decisions) {
+    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+  }
+}
 
 export async function beginCase(page: Page) {
   await page.goto('/');
@@ -24,10 +48,7 @@ export async function openClaimAudit(page: Page) {
 }
 
 export async function submitExpectedDecisions(page: Page) {
-  for (const [claimId, label] of expectedDecisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-  }
+  await chooseDecisions(page, expectedDecisions);
 }
 
 export async function openFeedback(page: Page) {
