@@ -1,6 +1,6 @@
 # CaseForge — Architecture Decision Register
 
-**Status:** Initial MVP architecture approved on 30 October 2026. Revisit only when validated requirements justify a material change. Amended on 8 December 2026 (ADR-001, ADR-006, ADR-008) after the product owner approved [ROADMAP.md](ROADMAP.md).
+**Status:** Initial MVP architecture approved on 30 October 2026. Revisit only when validated requirements justify a material change. Amended on 8 December 2026 (ADR-001, ADR-006, ADR-008, and ADR-010 added) after the product owner approved [ROADMAP.md](ROADMAP.md).
 
 ## Owner decisions 2026-12-08
 
@@ -85,3 +85,12 @@ The product owner approved decisions D1–D10 of [ROADMAP.md](ROADMAP.md) exactl
 - **Build and release:** Build the unsigned NSIS installer in Windows GitHub Actions and retain it as a CI artifact for review. Since 2026-12-08 the workflow runs on pull requests only when `src-tauri/**`, package files or the workflow change, and the artifact (`CaseForge-Setup-x64-<sha>`) is uploaded only from pushes to `main`. Do not publish or deploy it. Code signing and public distribution require a later owner-approved release decision.
 - **Amendment (8 December 2026, D4):** The wrapper is kept for now. The Windows installer CI is path-filtered so it runs only when desktop-relevant files change, and the installer artifact is uploaded from pushes to `main` only (roadmap P0-3). A validation review by the end of Q1 2027 decides whether to keep it: if instructor interviews show no offline or install need, defer it. The current installer uses the WebView2 download bootstrapper, so it does not serve air-gapped labs.
 - **Evidence:** [Tauri Windows installer documentation](https://v2.tauri.app/distribute/windows-installer/) describes the NSIS setup executable and WebView2 installation modes; [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) lists Microsoft C++ Build Tools and WebView2 for Windows development.
+
+## ADR-010 — Static case registry for now
+
+- **Status:** Accepted, 8 December 2026 (roadmap P2-3).
+- **Context:** Roadmap P2-3 proposed a registry in `src/cases/index.ts` with `load: () => import(...)`. CaseForge has one small case, and the landing page reads the case title, preview triage sentence, evidence and claim counts and estimated minutes from the case package.
+- **Decision:** Import case modules statically. Each `CaseEntry` keeps `load()`, which resolves the already-bundled module, so callers and tests use the same interface a lazy registry would. The landing page and investigation render with no loading state.
+- **Rationale:** Code splitting one small case adds a loading state, a `Suspense` boundary and error handling without a measured bundle-size need (ARCHITECTURE.md §9: split code only when measured bundle size justifies it). Keeping both a static and a dynamic import of the same module makes Vite warn and still bundles it eagerly, so it is one or the other.
+- **Revisit when:** measured bundle size or the number of cases justifies splitting. Then make `load()` return `import('./case-NNN')`, move the landing-page values into registry metadata, and render the investigation through `React.lazy`/`Suspense` (see [ARCHITECTURE.md §4](ARCHITECTURE.md#case-registry)).
+- **Note:** ADR-009 stays reserved for authoring-side LLM use (see "Notes on AI scope").
