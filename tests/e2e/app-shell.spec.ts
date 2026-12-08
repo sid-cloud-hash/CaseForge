@@ -250,6 +250,8 @@ test(
     await page.goto('/');
 
     const skipLink = page.getByRole('link', { name: 'Skip to content' });
+    // React renders after the load event; tabbing earlier focuses nothing.
+    await expect(skipLink).toBeAttached();
     await page.keyboard.press('Tab');
     await expect(skipLink).toBeFocused();
     await expect(skipLink).toBeVisible();
