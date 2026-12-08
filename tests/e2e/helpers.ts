@@ -27,8 +27,8 @@ export const oneWrongResult = grade(casePackage.claims, answerKey, casePackage.s
 
 export async function chooseDecisions(page: Page, decisions: readonly (readonly string[])[]) {
   for (const [claimId, label] of decisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+    const group = page.getByRole('radiogroup', { name: `Evidence classification for ${claimId}` });
+    await group.getByRole('radio', { name: new RegExp(`^${label}`) }).check();
   }
 }
 

@@ -57,8 +57,8 @@ describe('CaseForge learner entry', () => {
     await user.click(screen.getByRole('button', { name: /Start the free case/ }));
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
-    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
-    await user.click(within(group).getByRole('button', { name: /^Supported/ }));
+    const group = screen.getByRole('radiogroup', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('radio', { name: /^Supported/ }));
 
     await user.click(screen.getByRole('button', { name: 'CaseForge home' }));
     await user.click(screen.getByRole('button', { name: 'Overview' }));

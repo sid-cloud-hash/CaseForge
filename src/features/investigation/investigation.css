@@ -798,6 +798,7 @@
 }
 
 .decision-button {
+  position: relative;
   display: grid;
   gap: 0.3rem;
   min-height: 3.7rem;
@@ -824,6 +825,22 @@
 
 .decision-button:hover {
   border-color: var(--color-accent);
+}
+
+/* The native radio covers the whole tile, so it receives clicks and focus while the tile keeps its look. */
+.decision-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.decision-button:has(.decision-radio:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
 }
 
 .decision-button.is-chosen {

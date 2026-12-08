@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openClaimAudit } from './helpers';
+import { chooseDecisions, openClaimAudit } from './helpers';
 
 // Two exact-label misses (CLM-01, CLM-04) out of five claims: 60/100.
 const wrongDecisions = [
@@ -10,13 +10,6 @@ const wrongDecisions = [
   ['CLM-04', 'Supported'],
   ['CLM-05', 'Not established'],
 ];
-
-async function chooseDecisions(page: Page, decisions: string[][]) {
-  for (const [claimId, label] of decisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-  }
-}
 
 async function downloadReport(page: Page): Promise<string> {
   const downloadPromise = page.waitForEvent('download');

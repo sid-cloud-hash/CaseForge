@@ -14,8 +14,10 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
   ];
 
   for (const [claimId, label] of labels) {
-    const group = screen.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await user.click(within(group).getByRole('button', { name: new RegExp(`^${label}`) }));
+    const group = screen.getByRole('radiogroup', {
+      name: `Evidence classification for ${claimId}`,
+    });
+    await user.click(within(group).getByRole('radio', { name: new RegExp(`^${label}`) }));
   }
 }
 
@@ -92,8 +94,10 @@ describe('Case 001 investigation workflow', () => {
 
     const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
     await user.click(within(stepper).getByRole('button', { name: /Claim audit$/ }));
-    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
-    await user.click(within(group).getByRole('button', { name: /^Contradicted/ }));
+    const group = screen.getByRole('radiogroup', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('radio', { name: /^Contradicted/ }));
+    expect(within(group).getByRole('radio', { name: /^Contradicted/ })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: /^Supported/ })).not.toBeChecked();
 
     expect(
       screen.getByText('Decisions changed — resubmit to refresh feedback.'),

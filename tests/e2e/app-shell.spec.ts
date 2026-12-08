@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { defaultCase } from '../../src/cases';
+import { decisionOptions } from '../../src/lib/decisions';
 import { safeFilename } from '../../src/lib/report/report';
 import {
   chooseDecisions,
@@ -270,10 +271,17 @@ test(
     await page.keyboard.press('Enter');
 
     for (const [claimId, label] of expectedDecisions) {
-      const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-      const decisionButton = group.getByRole('button', { name: new RegExp(`^${label}`) });
-      await tabTo(page, decisionButton);
-      await page.keyboard.press('Enter');
+      const group = page.getByRole('radiogroup', {
+        name: `Evidence classification for ${claimId}`,
+      });
+      // Tab enters an unchecked radio group on its first option; arrows move and select.
+      await tabTo(page, group.getByRole('radio').first());
+      await page.keyboard.press('Space');
+      const index = decisionOptions.findIndex((option) => option.label === label);
+      for (let step = 0; step < index; step += 1) {
+        await page.keyboard.press('ArrowDown');
+      }
+      await expect(group.getByRole('radio', { name: new RegExp(`^${label}`) })).toBeChecked();
     }
 
     const submitButton = page.getByRole('button', { name: /Check my analysis/ });

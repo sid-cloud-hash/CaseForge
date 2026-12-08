@@ -54,23 +54,28 @@ export default function ClaimReview({
             <div
               aria-label={`Evidence classification for ${claim.id}`}
               className="decision-options"
-              role="group"
+              role="radiogroup"
             >
               {decisionOptions.map((option) => (
-                <button
-                  aria-pressed={decisions[claim.id] === option.value}
+                <label
                   className={
                     decisions[claim.id] === option.value
                       ? 'decision-button is-chosen'
                       : 'decision-button'
                   }
                   key={option.value}
-                  onClick={() => onDecision(claim.id, option.value)}
-                  type="button"
                 >
+                  <input
+                    checked={decisions[claim.id] === option.value}
+                    className="decision-radio"
+                    name={`decision-${claim.id}`}
+                    onChange={() => onDecision(claim.id, option.value)}
+                    type="radio"
+                    value={option.value}
+                  />
                   <span>{option.label}</span>
                   <small>{option.shortLabel}</small>
-                </button>
+                </label>
               ))}
             </div>
           </fieldset>
