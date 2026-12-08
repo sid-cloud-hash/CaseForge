@@ -8,7 +8,11 @@ type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
 
 interface InvestigationProps {
   onBack: () => void;
+  onWorkChange?: (hasWork: boolean) => void;
 }
+
+export const discardWorkMessage =
+  'Discard this practice attempt? Your decisions and report notes are not saved anywhere and will be lost.';
 
 interface ReportDraft {
   title: string;
@@ -33,15 +37,14 @@ const decisionOptions: { value: EvidenceDecision; label: string; shortLabel: str
   { value: 'not-established', label: 'Not established', shortLabel: 'More evidence needed' },
 ];
 
+// Empty on purpose: prefilled text would give away the case's conclusions.
 const initialReport: ReportDraft = {
-  title: 'CF-001 — Suspicious sign-in investigation',
-  disposition: 'Suspicious activity — scope remains under investigation',
-  confidence: 'High for recorded audit events; limited for human attribution and data exposure',
+  title: '',
+  disposition: '',
+  confidence: '',
   findings: '',
-  nextSteps:
-    'Preserve identity-provider, SaaS mailbox, and CRM audit records. Obtain the final export-job status, export artifact metadata, download receipts, and network egress telemetry. Verify the user statement through the organisation’s identity process.',
-  limitations:
-    'The supplied case pack does not include factor details, mailbox message-delivery traces, final export completion, download receipts, or network egress telemetry. Missing records do not prove that the activity did not occur.',
+  nextSteps: '',
+  limitations: '',
 };
 
 function formatTimestamp(timestamp: string): string {
@@ -59,6 +62,8 @@ function labelText(label: EvidenceDecision): string {
 
 function escapeMarkdown(value: string): string {
   const escaped = value
+    // Bidi and zero-width controls can visually reorder or hide report text.
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replaceAll('&', '&amp;')
     .replaceAll('\\', '\\\\')
     .replaceAll(String.fromCharCode(96), '\\' + String.fromCharCode(96))
@@ -116,11 +121,7 @@ function downloadMarkdown(filename: string, markdown: string): void {
 
 function EvidenceDetail({ record }: { record: EvidenceRecord }) {
   return (
-    <article
-      aria-live="polite"
-      aria-labelledby="selected-evidence-title"
-      className="evidence-detail"
-    >
+    <article aria-labelledby="selected-evidence-title" className="evidence-detail">
       <div className="detail-heading">
         <div>
           <p className="detail-kicker">Selected evidence</p>
@@ -172,6 +173,7 @@ function EvidenceExplorer({
 }) {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
+  const selectedRecord = case001.evidence.find((record) => record.id === selectedId);
 
   const sourceNames = useMemo(
     () => [...new Set(case001.evidence.map((record) => record.sourceSystem))],
@@ -271,8 +273,11 @@ function EvidenceExplorer({
       </section>
 
       <div className="evidence-detail-column">
-        {case001.evidence.find((record) => record.id === selectedId) ? (
-          <EvidenceDetail record={case001.evidence.find((record) => record.id === selectedId)!} />
+        <p aria-live="polite" className="visually-hidden">
+          {selectedRecord ? `Showing ${selectedRecord.id}, ${selectedRecord.eventType}` : ''}
+        </p>
+        {selectedRecord ? (
+          <EvidenceDetail record={selectedRecord} />
         ) : (
           <div className="empty-detail">
             Select a record to inspect its source, action, outcome, and limitations.
@@ -476,11 +481,17 @@ function buildReportMarkdown(
     const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
     const citations = answer?.evidenceIds.join(', ') ?? 'None';
+    const match = !decision
+      ? ''
+      : decision === answer?.expectedDecision
+        ? ' · Matched the answer key'
+        : ' · Differs from the answer key';
     return [
       `### ${claim.id} — ${escapeMarkdown(claim.statement)}`,
-      `- Analyst decision: ${decision ? labelText(decision) : 'Not reviewed'}`,
-      `- Evidence references: ${citations}`,
-      `- Exercise rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
+      `- Your decision: ${decision ? labelText(decision) : 'Not reviewed'}${match}`,
+      `- Answer key (exercise): expected ${answer ? labelText(answer.expectedDecision) : 'Not available'}`,
+      `  - Answer-key evidence: ${citations}`,
+      `  - Answer-key rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
     ].join('\n');
   });
 
@@ -493,10 +504,10 @@ function buildReportMarkdown(
     `- Claim-label score: ${score === null ? 'Not submitted' : `${score}/100 (practice rubric only)`}`,
     '',
     '## Assessment',
-    escapeMarkdown(draft.disposition),
+    escapeMarkdown(draft.disposition || 'Not provided.'),
     '',
     '## Confidence',
-    escapeMarkdown(draft.confidence),
+    escapeMarkdown(draft.confidence || 'Not provided.'),
     '',
     '## Findings and rationale',
     escapeMarkdown(draft.findings || 'Not provided.'),
@@ -537,7 +548,10 @@ function ReportBuilder({
     const filename = `${safeFilename(case001.id)}-analyst-report.md`;
     downloadMarkdown(filename, markdown);
     setDownloadStatus(
-      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.',
+      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.' +
+        (draft.findings.trim()
+          ? ''
+          : ' Note: Findings and rationale is empty, so the report says “Not provided.” You can add findings and download again.'),
     );
   }
 
@@ -564,6 +578,7 @@ function ReportBuilder({
             <span>Report title</span>
             <input
               maxLength={120}
+              placeholder="Name this report"
               value={draft.title}
               onChange={(event) => onChange('title', event.currentTarget.value)}
             />
@@ -574,6 +589,7 @@ function ReportBuilder({
               value={draft.disposition}
               onChange={(event) => onChange('disposition', event.currentTarget.value)}
             >
+              <option value="">Choose an assessment</option>
               <option>Suspicious activity — scope remains under investigation</option>
               <option>Probable unauthorised account activity — impact not established</option>
               <option>
@@ -588,6 +604,7 @@ function ReportBuilder({
               value={draft.confidence}
               onChange={(event) => onChange('confidence', event.currentTarget.value)}
             >
+              <option value="">Choose a confidence statement</option>
               <option>
                 High for recorded audit events; limited for human attribution and data exposure
               </option>
@@ -612,6 +629,7 @@ function ReportBuilder({
               rows={4}
               value={draft.nextSteps}
               onChange={(event) => onChange('nextSteps', event.currentTarget.value)}
+              placeholder="List the actions you would take next and the records you would request."
             />
           </label>
           <label>
@@ -621,6 +639,7 @@ function ReportBuilder({
               rows={4}
               value={draft.limitations}
               onChange={(event) => onChange('limitations', event.currentTarget.value)}
+              placeholder="Note what the supplied evidence cannot establish and which records you did not have."
             />
           </label>
           <div className="report-form-actions">
@@ -657,16 +676,40 @@ function ReportBuilder({
   );
 }
 
-export default function Investigation({ onBack }: InvestigationProps) {
+export default function Investigation({ onBack, onWorkChange }: InvestigationProps) {
   const [step, setStep] = useState<StepId>('brief');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState(case001.evidence[0]?.id ?? '');
   const [decisions, setDecisions] = useState<Partial<Record<string, EvidenceDecision>>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
 
+  const [furthestIndex, setFurthestIndex] = useState(0);
+
   const currentIndex = steps.findIndex((item) => item.id === step);
+  if (currentIndex > furthestIndex) {
+    setFurthestIndex(currentIndex);
+  }
   const answeredCount = Object.keys(decisions).length;
   const result = isSubmitted ? gradeCase001(decisions) : null;
+  const hasWork = answeredCount > 0 || reportDraft !== initialReport;
+
+  useEffect(() => {
+    onWorkChange?.(hasWork);
+    if (!hasWork) {
+      return;
+    }
+
+    // Nothing is persisted, so warn before a reload or tab close discards the attempt.
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', warnBeforeUnload);
+      onWorkChange?.(false);
+    };
+  }, [hasWork, onWorkChange]);
 
   useEffect(() => {
     const selector =
@@ -676,7 +719,12 @@ export default function Investigation({ onBack }: InvestigationProps) {
           ? '.report-step-title'
           : '.step-content .step-intro h2';
 
-    document.querySelector<HTMLElement>(selector)?.focus();
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+
+    // 'auto' follows the CSS scroll-behavior, which is instant under prefers-reduced-motion.
+    const stepper = document.querySelector<HTMLElement>('.investigation-stepper');
+    const top = step === 'brief' || !stepper ? 0 : stepper.getBoundingClientRect().top + scrollY;
+    window.scrollTo({ top, behavior: 'auto' });
   }, [step]);
 
   function chooseDecision(claimId: string, decision: EvidenceDecision) {
@@ -685,7 +733,11 @@ export default function Investigation({ onBack }: InvestigationProps) {
   }
 
   function resetCase() {
+    if (hasWork && !window.confirm(discardWorkMessage)) {
+      return;
+    }
     setStep('brief');
+    setFurthestIndex(0);
     setDecisions({});
     setIsSubmitted(false);
     setSelectedEvidenceId(case001.evidence[0]?.id ?? '');
@@ -735,8 +787,13 @@ export default function Investigation({ onBack }: InvestigationProps) {
       <nav aria-label="Investigation steps" className="investigation-stepper">
         {steps.map((item, index) => {
           const isCurrent = item.id === step;
-          const isComplete = index < currentIndex || (item.id === 'claims' && isSubmitted);
-          const isAvailable = index <= currentIndex || (isSubmitted && index <= 4);
+          // Steps stay open once reached; Feedback and Report also need a current submission.
+          const needsSubmission = item.id === 'results' || item.id === 'report';
+          const isAvailable = index <= furthestIndex && (!needsSubmission || isSubmitted);
+          const isComplete =
+            (index < furthestIndex &&
+              (item.id === 'brief' || item.id === 'evidence' || isSubmitted)) ||
+            (item.id === 'claims' && isSubmitted);
 
           return (
             <button
@@ -874,7 +931,9 @@ export default function Investigation({ onBack }: InvestigationProps) {
           </div>
           <p aria-live="polite" className="step-hint">
             {answeredCount === case001.claims.length
-              ? 'All claims have a decision. You can submit your analysis.'
+              ? furthestIndex >= steps.findIndex((item) => item.id === 'results') && !isSubmitted
+                ? 'Decisions changed — resubmit to refresh feedback.'
+                : 'All claims have a decision. You can submit your analysis.'
               : `${case001.claims.length - answeredCount} more ${case001.claims.length - answeredCount === 1 ? 'decision' : 'decisions'} required before feedback is shown.`}
           </p>
         </div>
@@ -885,7 +944,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <div className="step-intro">
             <div>
               <p className="detail-kicker">Step 04 · Feedback</p>
-              <h2>Review the reasoning, not just the score.</h2>
+              <h2 tabIndex={-1}>Review the reasoning, not just the score.</h2>
               <p>
                 Every expected classification is linked to the evidence records that support the
                 answer key.

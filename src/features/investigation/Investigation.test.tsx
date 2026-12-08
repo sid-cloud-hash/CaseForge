@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Investigation from './Investigation';
 
 async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>) {
@@ -29,6 +29,32 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
 
+  it('keeps reached steps available after going back with the stepper', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+    const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
+    const stepButton = (label: string) =>
+      within(stepper).getByRole('button', { name: new RegExp(`${label}$`) });
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await user.click(stepButton('Brief'));
+
+    expect(stepButton('Evidence')).toBeEnabled();
+    expect(stepButton('Claim audit')).toBeEnabled();
+    expect(stepButton('Feedback')).toBeDisabled();
+
+    await user.click(stepButton('Claim audit'));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.click(stepButton('Evidence'));
+
+    expect(stepButton('Claim audit')).toBeEnabled();
+    expect(stepButton('Feedback')).toBeEnabled();
+    expect(stepButton('Report')).toBeEnabled();
+  });
+
   it('allows evidence search and exposes record limitations', async () => {
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);
@@ -48,6 +74,31 @@ describe('Case 001 investigation workflow', () => {
     expect(
       screen.getByText(/eventual outcome after the supplied observation window/i),
     ).toBeInTheDocument();
+    const announcement = screen.getByText(/^Showing EVT-1051, /);
+    expect(announcement).toHaveAttribute('aria-live', 'polite');
+    expect(document.querySelector('.evidence-detail')).not.toHaveAttribute('aria-live');
+  });
+
+  it('asks for resubmission after decisions change following feedback', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(screen.queryByText(/Decisions changed/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+
+    const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
+    await user.click(within(stepper).getByRole('button', { name: /Claim audit$/ }));
+    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('button', { name: /^Contradicted/ }));
+
+    expect(
+      screen.getByText('Decisions changed — resubmit to refresh feedback.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText(/You matched 4 of 5/)).toBeInTheDocument();
   });
 
   it('requires all five claims to be classified before revealing feedback', async () => {
@@ -84,6 +135,7 @@ describe('Case 001 investigation workflow', () => {
   });
 
   it('clears decisions on retry and report notes on reset', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);
 
@@ -112,6 +164,33 @@ describe('Case 001 investigation workflow', () => {
 
     expect(screen.getByLabelText('Findings and rationale')).toHaveValue('');
     expect(screen.queryByText('Temporary learner notes')).not.toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps work when the learner cancels a reset, and warns before unload', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    expect(onWorkChange).toHaveBeenLastCalledWith(false);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+    expect(unload()).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Try the case again/ }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByText(/You matched 5 of 5/)).toBeInTheDocument();
   });
 
   it("builds a local report preview with the learner's own reasoning", async () => {
@@ -142,5 +221,27 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(escapedHtml);
     expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
     expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
+  });
+
+  it('strips bidi and zero-width control characters from exported text', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+
+    const controls = [0x200b, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069, 0xfeff]
+      .map((code) => String.fromCharCode(code))
+      .join('');
+    const findings = screen.getByLabelText('Findings and rationale');
+    await user.click(findings);
+    await user.paste(`safe${controls}text https://example.test/a`);
+
+    const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
+    expect(preview).toContain('safetext https://example.test/a');
+    expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
   });
 });

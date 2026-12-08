@@ -18,6 +18,7 @@
 .text-button {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   border: 0;
   padding: 0;
   color: var(--color-accent);
@@ -936,6 +937,8 @@
 }
 
 .feedback-alternatives summary {
+  min-height: 24px;
+  line-height: 24px;
   color: var(--color-ink);
   font-size: 0.74rem;
   font-weight: 750;
@@ -1101,7 +1104,7 @@
 .report-form textarea:focus,
 .filter-search input:focus,
 .filter-select select:focus {
-  outline: 3px solid color-mix(in srgb, var(--color-focus) 45%, transparent);
+  outline: 3px solid var(--color-focus);
   outline-offset: 1px;
   border-color: var(--color-focus);
 }

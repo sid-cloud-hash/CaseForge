@@ -207,135 +207,150 @@ test('filters evidence, announces empty results, and recovers', async ({ page })
   await expect(resultCount).toHaveText('14 / 14');
 });
 
-test('completes the full learner journey using only the keyboard', async ({ page }) => {
-  const externalRequests: string[] = [];
-  await page.addInitScript(() => {
-    const audit = { created: [] as string[], revoked: [] as string[] };
-    Object.defineProperty(window, '__caseForgeObjectUrlAudit', { value: audit });
+test(
+  'completes the full learner journey using only the keyboard',
+  { tag: '@privacy' },
+  async ({ page, baseURL }) => {
+    const externalRequests: string[] = [];
+    const nonGetRequests: string[] = [];
+    await page.addInitScript(() => {
+      const audit = { created: [] as string[], revoked: [] as string[] };
+      Object.defineProperty(window, '__caseForgeObjectUrlAudit', { value: audit });
 
-    const createObjectUrl = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = (object) => {
-      const url = createObjectUrl(object);
-      audit.created.push(url);
-      return url;
-    };
+      const createObjectUrl = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (object) => {
+        const url = createObjectUrl(object);
+        audit.created.push(url);
+        return url;
+      };
 
-    const revokeObjectUrl = URL.revokeObjectURL.bind(URL);
-    URL.revokeObjectURL = (url) => {
-      audit.revoked.push(url);
-      revokeObjectUrl(url);
-    };
-  });
-  page.on('request', (request) => {
-    if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') {
-      externalRequests.push(request.url());
-    }
-  });
-  await page.goto('/');
+      const revokeObjectUrl = URL.revokeObjectURL.bind(URL);
+      URL.revokeObjectURL = (url) => {
+        audit.revoked.push(url);
+        revokeObjectUrl(url);
+      };
+    });
+    page.on('request', (request) => {
+      if (new URL(request.url()).origin !== new URL(baseURL ?? '').origin) {
+        externalRequests.push(request.url());
+      }
+      if (request.method() !== 'GET') {
+        nonGetRequests.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    await page.goto('/');
 
-  const skipLink = page.getByRole('link', { name: 'Skip to content' });
-  await page.keyboard.press('Tab');
-  await expect(skipLink).toBeFocused();
-  await expect(skipLink).toBeVisible();
-  await page.keyboard.press('Enter');
-
-  const startButton = page.getByRole('button', { name: /Start the free case/ });
-  await tabTo(page, startButton);
-  await page.keyboard.press('Enter');
-
-  const beginButton = page.getByRole('button', { name: /Begin evidence review/ });
-  await tabTo(page, beginButton);
-  await page.keyboard.press('Enter');
-
-  const continueButton = page.getByRole('button', { name: /Continue to claim audit/ });
-  await tabTo(page, continueButton);
-  await page.keyboard.press('Enter');
-
-  for (const [claimId, label] of expectedDecisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    const decisionButton = group.getByRole('button', { name: new RegExp(`^${label}`) });
-    await tabTo(page, decisionButton);
+    const skipLink = page.getByRole('link', { name: 'Skip to content' });
+    await page.keyboard.press('Tab');
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeVisible();
     await page.keyboard.press('Enter');
-  }
 
-  const submitButton = page.getByRole('button', { name: /Check my analysis/ });
-  await tabTo(page, submitButton);
-  await page.keyboard.press('Enter');
+    const startButton = page.getByRole('button', { name: /Start the free case/ });
+    await tabTo(page, startButton);
+    await page.keyboard.press('Enter');
 
-  const reportButton = page.getByRole('button', { name: /Build your analyst report/ });
-  await tabTo(page, reportButton);
-  await page.keyboard.press('Enter');
+    const beginButton = page.getByRole('button', { name: /Begin evidence review/ });
+    await tabTo(page, beginButton);
+    await page.keyboard.press('Enter');
 
-  const findings = page.getByLabel('Findings and rationale');
-  await tabTo(page, findings);
-  const learnerText = [
-    '<img src=x onerror=alert(1)> [click me](https://example.test) *bold*',
-    '## CONFIRMED EXFILTRATION',
-    '- 423 records transferred',
-    '1. Fabricated evidence',
-    '---',
-    'Fabricated impact summary',
-    '===',
-    '    Indented code block',
-  ].join('\n');
-  await page.keyboard.insertText(learnerText);
-  const escapedText = String.raw`\<img src=x onerror=alert(1)\> \[click me\](https://example.test) \*bold\*`;
-  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(escapedText);
-  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
-    String.raw`\## CONFIRMED EXFILTRATION`,
-  );
-  await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
-    String.raw` \- 423 records transferred`,
-  );
+    const continueButton = page.getByRole('button', { name: /Continue to claim audit/ });
+    await tabTo(page, continueButton);
+    await page.keyboard.press('Enter');
 
-  const reportPreview = page.getByRole('region', { name: 'Report preview' }).locator('pre');
-  await tabTo(page, reportPreview);
-  await expect(reportPreview).toBeFocused();
-  await expect(reportPreview).toHaveCSS('outline-style', 'solid');
-  await expect(reportPreview).toHaveCSS('outline-width', '3px');
-
-  const downloadButton = page.getByRole('button', { name: /Download Markdown/ });
-  await tabTo(page, downloadButton);
-  const downloadPromise = page.waitForEvent('download');
-  await page.keyboard.press('Enter');
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('cf-001-analyst-report.md');
-  await page.waitForFunction(() => {
-    const audit = window.__caseForgeObjectUrlAudit;
-    return audit?.created.length === 1 && audit.revoked.length === 1;
-  });
-  const objectUrlAudit = await page.evaluate(() => {
-    if (!window.__caseForgeObjectUrlAudit) {
-      throw new Error('Expected the report download to create an object URL');
+    for (const [claimId, label] of expectedDecisions) {
+      const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
+      const decisionButton = group.getByRole('button', { name: new RegExp(`^${label}`) });
+      await tabTo(page, decisionButton);
+      await page.keyboard.press('Enter');
     }
 
-    return window.__caseForgeObjectUrlAudit;
-  });
-  expect(objectUrlAudit.revoked).toEqual(objectUrlAudit.created);
+    const submitButton = page.getByRole('button', { name: /Check my analysis/ });
+    await tabTo(page, submitButton);
+    await page.keyboard.press('Enter');
 
-  const downloadPath = await download.path();
-  if (!downloadPath) {
-    throw new Error('Expected the generated report download to be available for verification');
-  }
-  const markdown = await readFile(downloadPath, 'utf8');
-  expect(markdown).toContain(escapedText);
-  expect(markdown).toContain(String.raw`\## CONFIRMED EXFILTRATION`);
-  expect(markdown).toContain(String.raw`\- 423 records transferred`);
-  expect(markdown).toContain(String.raw`1\. Fabricated evidence`);
-  expect(markdown).toContain(String.raw`\---`);
-  expect(markdown).toContain(String.raw`\===`);
-  expect(markdown).toContain('&#32;&#32;&#32;&#32;Indented code block');
-  expect(markdown).toContain(
-    'This report is an educational artifact based on fictional synthetic evidence.',
-  );
-  expect(externalRequests).toEqual([]);
-  const persistence = await page.evaluate(() => ({
-    localStorage: window.localStorage.length,
-    sessionStorage: window.sessionStorage.length,
-    cookies: document.cookie,
-  }));
-  expect(persistence).toEqual({ localStorage: 0, sessionStorage: 0, cookies: '' });
-});
+    const reportButton = page.getByRole('button', { name: /Build your analyst report/ });
+    await tabTo(page, reportButton);
+    await page.keyboard.press('Enter');
+
+    const findings = page.getByLabel('Findings and rationale');
+    await tabTo(page, findings);
+    const learnerText = [
+      '<img src=x onerror=alert(1)> [click me](https://example.test) *bold*',
+      '## CONFIRMED EXFILTRATION',
+      '- 423 records transferred',
+      '1. Fabricated evidence',
+      '---',
+      'Fabricated impact summary',
+      '===',
+      '    Indented code block',
+    ].join('\n');
+    await page.keyboard.insertText(learnerText);
+    const escapedText = String.raw`\<img src=x onerror=alert(1)\> \[click me\](https://example.test) \*bold\*`;
+    await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(escapedText);
+    await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
+      String.raw`\## CONFIRMED EXFILTRATION`,
+    );
+    await expect(page.getByRole('region', { name: 'Report preview' })).toContainText(
+      String.raw` \- 423 records transferred`,
+    );
+
+    const reportPreview = page.getByRole('region', { name: 'Report preview' }).locator('pre');
+    await tabTo(page, reportPreview);
+    await expect(reportPreview).toBeFocused();
+    await expect(reportPreview).toHaveCSS('outline-style', 'solid');
+    await expect(reportPreview).toHaveCSS('outline-width', '3px');
+
+    const downloadButton = page.getByRole('button', { name: /Download Markdown/ });
+    await tabTo(page, downloadButton);
+    const downloadPromise = page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('cf-001-analyst-report.md');
+    await page.waitForFunction(() => {
+      const audit = window.__caseForgeObjectUrlAudit;
+      return audit?.created.length === 1 && audit.revoked.length === 1;
+    });
+    const objectUrlAudit = await page.evaluate(() => {
+      if (!window.__caseForgeObjectUrlAudit) {
+        throw new Error('Expected the report download to create an object URL');
+      }
+
+      return window.__caseForgeObjectUrlAudit;
+    });
+    expect(objectUrlAudit.revoked).toEqual(objectUrlAudit.created);
+
+    const downloadPath = await download.path();
+    if (!downloadPath) {
+      throw new Error('Expected the generated report download to be available for verification');
+    }
+    const markdown = await readFile(downloadPath, 'utf8');
+    expect(markdown).toContain(escapedText);
+    expect(markdown).toContain(String.raw`\## CONFIRMED EXFILTRATION`);
+    expect(markdown).toContain(String.raw`\- 423 records transferred`);
+    expect(markdown).toContain(String.raw`1\. Fabricated evidence`);
+    expect(markdown).toContain(String.raw`\---`);
+    expect(markdown).toContain(String.raw`\===`);
+    expect(markdown).toContain('&#32;&#32;&#32;&#32;Indented code block');
+    expect(markdown).toContain(
+      'This report is an educational artifact based on fictional synthetic evidence.',
+    );
+    expect(externalRequests).toEqual([]);
+    expect(nonGetRequests).toEqual([]);
+    const persistence = await page.evaluate(async () => ({
+      localStorage: window.localStorage.length,
+      sessionStorage: window.sessionStorage.length,
+      cookies: document.cookie,
+      indexedDbDatabases: (await indexedDB.databases()).length,
+    }));
+    expect(persistence).toEqual({
+      localStorage: 0,
+      sessionStorage: 0,
+      cookies: '',
+      indexedDbDatabases: 0,
+    });
+  },
+);
 
 test('completes the learner journey at 320px without horizontal page overflow', async ({
   page,
