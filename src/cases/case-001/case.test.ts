@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { grade } from '../../lib/grading/grade';
+import { validateCase } from '../../lib/validate-case';
 import type { EvidenceDecision } from '../types';
 import { case001AnswerKey } from './answer-key';
 import { case001 } from './case';
@@ -7,74 +8,19 @@ import { case001 } from './case';
 const gradeCase001 = (decisions: Partial<Record<string, EvidenceDecision>>) =>
   grade(case001.claims, case001AnswerKey, case001.scoring, decisions);
 
-const decisions: EvidenceDecision[] = ['supported', 'contradicted', 'not-established'];
-
-describe('Case 001 content integrity', () => {
-  it('has unique evidence and claim identifiers', () => {
-    const evidenceIds = case001.evidence.map((record) => record.id);
-    const claimIds = case001.claims.map((claim) => claim.id);
-
-    expect(new Set(evidenceIds).size).toBe(evidenceIds.length);
-    expect(new Set(claimIds).size).toBe(claimIds.length);
-  });
-
-  it('uses valid, strictly increasing UTC timestamps', () => {
-    const timestamps = case001.evidence.map((record) => record.timestampUtc);
-
-    for (const timestamp of timestamps) {
-      expect(timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-      expect(Number.isNaN(Date.parse(timestamp))).toBe(false);
-    }
-
-    const parsed = timestamps.map(Date.parse);
-    expect(parsed).toEqual([...parsed].sort((a, b) => a - b));
-    expect(new Set(parsed).size).toBe(parsed.length);
-  });
-
-  it('has exactly one answer-key entry for every claim', () => {
-    const claimIds = case001.claims.map((claim) => claim.id);
-    const answerIds = case001AnswerKey.map((answer) => answer.claimId);
-
-    expect(answerIds).toHaveLength(claimIds.length);
-    expect(new Set(answerIds).size).toBe(answerIds.length);
-    expect([...answerIds].sort()).toEqual([...claimIds].sort());
-  });
-
-  it('references only evidence records that exist', () => {
-    const evidenceIds = new Set(case001.evidence.map((record) => record.id));
-
-    for (const answer of case001AnswerKey) {
-      expect(answer.evidenceIds.length).toBeGreaterThan(0);
-      for (const evidenceId of answer.evidenceIds) {
-        expect(evidenceIds.has(evidenceId)).toBe(true);
-      }
-    }
-  });
-
-  it('provides a rationale and limitation for every expected answer', () => {
-    for (const answer of case001AnswerKey) {
-      expect(answer.rationale.trim().length).toBeGreaterThan(20);
-      expect(answer.limitation.trim().length).toBeGreaterThan(20);
-      expect(answer.whyAlternativesAreWeaker.trim().length).toBeGreaterThan(20);
-      expect(decisions).toContain(answer.expectedDecision);
-    }
-  });
-
-  it('marks the scenario as synthetic and awaiting independent review', () => {
+// Generic content-integrity rules run for every registered case in src/cases/registry.test.ts.
+describe('Case 001 review state', () => {
+  it('is a draft awaiting independent review with only its documented linter warnings', () => {
     expect(case001.status).toBe('draft');
-    expect(case001.syntheticNotice.toLowerCase()).toContain('fictional');
-    expect(case001.provenance.construction.toLowerCase()).toContain('synthetic');
-  });
-
-  it('states evidence gaps without treating them as proof of absence', () => {
-    expect(case001.coverage.notProvided.length).toBeGreaterThan(0);
-    expect(case001.coverage.interpretationWarning.toLowerCase()).toContain('not proof');
-  });
-
-  it('keeps the scoring total consistent with the number of claims', () => {
-    const result = gradeCase001({});
-    expect(result.claimCount).toBe(case001.claims.length);
-    expect(case001.scoring.pointsPerClaim * case001.claims.length).toBe(result.maximumScore);
+    expect(case001.review.reviewers).toEqual([]);
+    expect(validateCase(case001, case001AnswerKey)).toEqual([
+      expect.objectContaining({ rule: 'claim-balance', severity: 'warning' }),
+      expect.objectContaining({
+        rule: 'triage-mapping',
+        severity: 'warning',
+        message: expect.stringContaining('password spraying'),
+      }),
+    ]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { validateCase } from '../lib/validate-case';
 import { cases } from '.';
 
 describe('case registry', () => {
@@ -13,6 +14,16 @@ describe('case registry', () => {
       const loaded = await entry.load();
       expect(loaded.casePackage).toBe(entry.casePackage);
       expect(loaded.answerKey).toBe(entry.answerKey);
+    },
+  );
+
+  it.each(cases.map((entry) => [entry.id, entry] as const))(
+    '%s passes the case linter with no errors',
+    (_id, entry) => {
+      const errors = validateCase(entry.casePackage, entry.answerKey).filter(
+        (problem) => problem.severity === 'error',
+      );
+      expect(errors).toEqual([]);
     },
   );
 
