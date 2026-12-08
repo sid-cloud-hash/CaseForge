@@ -1,0 +1,112 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import { openClaimAudit } from './helpers';
+
+// Two exact-label misses (CLM-01, CLM-04) out of five claims: 60/100.
+const wrongDecisions = [
+  ['CLM-01', 'Contradicted'],
+  ['CLM-02', 'Contradicted'],
+  ['CLM-03', 'Not established'],
+  ['CLM-04', 'Supported'],
+  ['CLM-05', 'Not established'],
+];
+
+async function chooseDecisions(page: Page, decisions: string[][]) {
+  for (const [claimId, label] of decisions) {
+    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+  }
+}
+
+async function downloadReport(page: Page): Promise<string> {
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download Markdown/ }).click();
+  const path = await (await downloadPromise).path();
+  if (!path) {
+    throw new Error('Expected the report download to be available');
+  }
+  return readFile(path, 'utf8');
+}
+
+function claimBlock(markdown: string, claimId: string): string {
+  const start = markdown.indexOf(`### ${claimId} `);
+  expect(start, `${claimId} block should exist`).toBeGreaterThanOrEqual(0);
+  const end = markdown.indexOf('\n#', start + 1);
+  return markdown.slice(start, end);
+}
+
+test('explains a partly wrong analysis and exports the learner decisions', async ({ page }) => {
+  await openClaimAudit(page);
+  await chooseDecisions(page, wrongDecisions);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+
+  await expect(page.locator('.score-ring strong')).toHaveText('60');
+  await expect(
+    page.getByRole('heading', { name: 'Good start. Review the evidence gaps.' }),
+  ).toBeVisible();
+  await expect(page.getByText('You matched 3 of 5 expected classifications.')).toBeVisible();
+  await expect(page.locator('.feedback-status', { hasText: 'Review' })).toHaveCount(2);
+  await expect(page.locator('.feedback-status', { hasText: 'Matched' })).toHaveCount(3);
+  const firstCard = page.locator('.feedback-card', { hasText: 'CLM-01' });
+  await expect(firstCard.locator('.feedback-status')).toHaveText('Review');
+  await expect(firstCard.locator('.feedback-decision')).toContainText(
+    'Your label: Contradicted · Expected: Supported',
+  );
+
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await page.getByLabel('Findings and rationale').fill('Learner findings for a partly wrong run.');
+  const markdown = await downloadReport(page);
+
+  expect(markdown).toContain('- Claim-label score: 60/100 (practice rubric only)');
+  expect(claimBlock(markdown, 'CLM-01')).toContain('Contradicted');
+  expect(claimBlock(markdown, 'CLM-01')).toContain('EVT-1041');
+  expect(claimBlock(markdown, 'CLM-04')).toContain('Supported');
+});
+
+test('exports Markdown that matches the preview and keeps the report structure', async ({
+  page,
+}) => {
+  await openClaimAudit(page);
+  await chooseDecisions(page, wrongDecisions);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await page.getByLabel('Report title').fill('Learner report title');
+  await page
+    .getByLabel('Findings and rationale')
+    .fill('EVT-1045 shows MFA was satisfied. Transfer completion is not established.');
+  await page.getByLabel('Recommended next steps').fill('Learner next steps.');
+  await page.getByLabel('Limitations and evidence gaps').fill('Learner limitations.');
+
+  const preview = page.getByRole('region', { name: 'Report preview' }).locator('pre');
+  const markdown = await downloadReport(page);
+  expect(markdown).toBe(await preview.textContent());
+
+  const sections = [
+    '# Learner report title',
+    '- Case: CF-001 · Suspicious sign-in, confident AI · version 0.1.0',
+    '- Scenario: Fictional, synthetic training data only',
+    '## Assessment',
+    '## Confidence',
+    '## Findings and rationale',
+    'EVT-1045 shows MFA was satisfied. Transfer completion is not established.',
+    '## Claim review',
+    '### CLM-01 — ',
+    '### CLM-02 — ',
+    '### CLM-03 — ',
+    '### CLM-04 — ',
+    '### CLM-05 — ',
+    '## Recommended next steps',
+    'Learner next steps.',
+    '## Limitations and evidence gaps',
+    'Learner limitations.',
+    '## Training boundary',
+    'This report is an educational artifact based on fictional synthetic evidence. It is not a real incident report, certification, or proof of professional competence.',
+  ];
+  let cursor = 0;
+  for (const section of sections) {
+    const index = markdown.indexOf(section, cursor);
+    expect(index, `"${section}" should appear in order`).toBeGreaterThanOrEqual(0);
+    cursor = index + section.length;
+  }
+  expect(markdown.startsWith('# Learner report title\n')).toBe(true);
+});
