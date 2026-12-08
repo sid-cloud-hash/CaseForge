@@ -13,6 +13,7 @@ import {
 } from './report';
 
 const emptyDraft: ReportDraft = {
+  initialRead: '',
   title: '',
   disposition: '',
   confidence: '',
@@ -86,11 +87,32 @@ describe('buildReportMarkdown', () => {
   });
 });
 
+describe('initial read section', () => {
+  it('is omitted when empty and escaped before the assessment when filled', () => {
+    const { casePackage, answerKey } = case001;
+    const result = grade(casePackage.claims, answerKey, casePackage.scoring, {});
+    expect(buildReportMarkdown(casePackage, answerKey, emptyDraft, {}, result)).not.toContain(
+      'Initial read',
+    );
+    const markdown = buildReportMarkdown(
+      casePackage,
+      answerKey,
+      { ...emptyDraft, initialRead: '# Looks like *spray*' },
+      {},
+      result,
+    );
+    expect(markdown).toContain(
+      '## Initial read (before AI summary)\n\\# Looks like \\*spray\\*\n\n## Assessment',
+    );
+  });
+});
+
 // Golden files: any change to exported Markdown must be a reviewed snapshot update.
 describe.each(cases.map((entry) => [entry.id, entry] as const))(
   '%s exported Markdown',
   (_id, { casePackage, answerKey }) => {
     const draft: ReportDraft = {
+      initialRead: '',
       title: 'Golden report',
       disposition: 'Suspicious activity — scope remains under investigation',
       confidence: 'Moderate overall; several important evidence gaps remain',
@@ -110,11 +132,33 @@ describe.each(cases.map((entry) => [entry.id, entry] as const))(
       'one wrong': { ...allCorrect, [firstAnswer.claimId]: wrongDecision },
     };
 
+    // Learner citations: the key's first record plus one record outside it for the first claim.
+    const extraEvidenceId = casePackage.evidence.find(
+      (record) => !firstAnswer.evidenceIds.includes(record.id),
+    )!.id;
+    const citations = { [firstAnswer.claimId]: [firstAnswer.evidenceIds[0]!, extraEvidenceId] };
+
     it.each(Object.entries(patterns))('matches the golden file for %s', (_pattern, decisions) => {
       const result = grade(casePackage.claims, answerKey, casePackage.scoring, decisions);
       expect(
         buildReportMarkdown(casePackage, answerKey, draft, decisions, result),
       ).toMatchSnapshot();
+    });
+
+    it('matches the golden file with learner citations', () => {
+      const result = grade(casePackage.claims, answerKey, casePackage.scoring, allCorrect);
+      const markdown = buildReportMarkdown(
+        casePackage,
+        answerKey,
+        draft,
+        allCorrect,
+        result,
+        citations,
+      );
+      expect(markdown).toContain(
+        `  - Your evidence: ${citations[firstAnswer.claimId]!.join(', ')}`,
+      );
+      expect(markdown).toMatchSnapshot();
     });
   },
 );

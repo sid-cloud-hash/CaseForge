@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as case001 from '../../cases/case-001';
 import Investigation from './Investigation';
 
@@ -14,10 +14,27 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
   ];
 
   for (const [claimId, label] of labels) {
-    const group = screen.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await user.click(within(group).getByRole('button', { name: new RegExp(`^${label}`) }));
+    const group = screen.getByRole('radiogroup', {
+      name: `Evidence classification for ${claimId}`,
+    });
+    await user.click(within(group).getByRole('radio', { name: new RegExp(`^${label}`) }));
   }
 }
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+// jsdom has no modal dialog support; the browser behaviour is covered in E2E.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 describe('Case 001 investigation workflow', () => {
   it('shows the synthetic case brief and its learning objectives', () => {
@@ -92,8 +109,10 @@ describe('Case 001 investigation workflow', () => {
 
     const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
     await user.click(within(stepper).getByRole('button', { name: /Claim audit$/ }));
-    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
-    await user.click(within(group).getByRole('button', { name: /^Contradicted/ }));
+    const group = screen.getByRole('radiogroup', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('radio', { name: /^Contradicted/ }));
+    expect(within(group).getByRole('radio', { name: /^Contradicted/ })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: /^Supported/ })).not.toBeChecked();
 
     expect(
       screen.getByText('Decisions changed — resubmit to refresh feedback.'),
@@ -244,6 +263,100 @@ describe('Case 001 investigation workflow', () => {
     const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
     expect(preview).toContain('safetext https://example.test/a');
     expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
+  });
+});
+
+describe('Learner evidence citations', () => {
+  it('cites evidence in a drawer, returns focus, and shows unscored feedback', async () => {
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    const trigger = screen.getByRole('button', { name: 'View evidence for CLM-01' });
+    await user.click(trigger);
+
+    const drawer = screen.getByRole('dialog', { name: 'Evidence for CLM-01' });
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1045' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1041' }));
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+    await user.click(within(drawer).getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(screen.getByText('Your evidence: EVT-1041, EVT-1045')).toBeInTheDocument();
+
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText('100')).toBeInTheDocument();
+    const card = screen.getByText('CLM-01').closest('article')!;
+    expect(card).toHaveTextContent('You cited: EVT-1041, EVT-1045');
+    expect(card).toHaveTextContent('You also cited: EVT-1045.');
+    expect(card).not.toHaveTextContent(/wrong/i);
+    expect(screen.getAllByText('You cited:')).toHaveLength(5);
+    expect(screen.getAllByText('None cited')).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      'Your evidence: EVT-1041, EVT-1045',
+    );
+  });
+
+  it('asks before discarding citations and clears them on reset', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await user.click(screen.getByRole('button', { name: 'View evidence for CLM-02' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Cite for CLM-02: EVT-1047' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Try the case again/ }));
+    expect(confirm).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    expect(screen.getAllByText('No evidence cited')).toHaveLength(5);
+  });
+});
+
+describe('Initial read and AI agreement', () => {
+  it('keeps an optional initial read for the export and summarises AI agreement', async () => {
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    expect(screen.queryByText('Automated triage draft')).not.toBeInTheDocument();
+    const initialRead = screen.getByLabelText('Your initial read (before you see the AI summary)');
+    expect(initialRead).toHaveAttribute('maxLength', '3000');
+    await user.type(initialRead, 'Password spray, then MFA approval?');
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText(/AI agreement:/).closest('p')).toHaveTextContent(
+      'AI agreement: you accepted 1 of 5 simulated triage claims and overrode 4. The answer key accepts 1 and overrides 4. Informational only; not scored.',
+    );
+
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      '## Initial read (before AI summary) Password spray, then MFA approval?',
+    );
+  });
+
+  it('does not require an initial read to continue', async () => {
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    expect(screen.getByText('Automated triage draft')).toBeInTheDocument();
   });
 });
 

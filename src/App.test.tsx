@@ -1,7 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+
+// The step lives in the URL hash, which jsdom keeps between tests.
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+async function goToHash(hash: string) {
+  await act(async () => {
+    window.location.hash = hash;
+    await new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
+  });
+}
 
 describe('CaseForge learner entry', () => {
   it('explains the product purpose and presents the first synthetic case', () => {
@@ -57,8 +69,8 @@ describe('CaseForge learner entry', () => {
     await user.click(screen.getByRole('button', { name: /Start the free case/ }));
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
-    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
-    await user.click(within(group).getByRole('button', { name: /^Supported/ }));
+    const group = screen.getByRole('radiogroup', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('radio', { name: /^Supported/ }));
 
     await user.click(screen.getByRole('button', { name: 'CaseForge home' }));
     await user.click(screen.getByRole('button', { name: 'Overview' }));
@@ -85,5 +97,57 @@ describe('CaseForge landing preview', () => {
     expect(
       within(preview).getByText('“Exactly 423 CRM records were exfiltrated.”'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Hash step URLs', () => {
+  it('mirrors the step in the hash and title, and follows hash changes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Start the free case/ }));
+    expect(window.location.hash).toBe('#/cases/CF-001/brief');
+    expect(document.title).toBe('Brief — CF-001 — CaseForge');
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    expect(window.location.hash).toBe('#/cases/CF-001/evidence');
+    expect(document.title).toBe('Evidence — CF-001 — CaseForge');
+
+    await goToHash('#/cases/CF-001/brief');
+    expect(screen.getByRole('heading', { name: 'Start with what is known.' })).toBeInTheDocument();
+    // Feedback is not available before submission: fall back to the furthest open step.
+    await goToHash('#/cases/CF-001/results');
+    expect(screen.getByRole('heading', { name: 'Explore the evidence pack.' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/cases/CF-001/evidence');
+
+    await goToHash('#/');
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens a deep link at the case brief because nothing survives a reload', () => {
+    window.history.replaceState(null, '', '/#/cases/CF-001/report');
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: 'Start with what is known.' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/cases/CF-001/brief');
+  });
+
+  it('confirms before a hash change leaves a case with work, and restores the URL if declined', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Start the free case/ }));
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.type(
+      screen.getByLabelText('Your initial read (before you see the AI summary)'),
+      'Draft',
+    );
+    await goToHash('#/');
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: 'Explore the evidence pack.' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/cases/CF-001/evidence');
   });
 });

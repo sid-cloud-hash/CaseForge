@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AnswerKey, CasePackage, EvidenceDecision } from '../../cases/types';
+import type { Citations } from '../../lib/decisions';
 import { grade, type Decisions } from '../../lib/grading/grade';
 import type { ReportDraft } from '../../lib/report/report';
+import { parseHash, stepHash } from '../../lib/route';
 import ClaimReview from './ClaimReview';
 import EvidenceExplorer from './EvidenceExplorer';
 import ReportBuilder from './ReportBuilder';
@@ -18,7 +20,7 @@ interface InvestigationProps {
 }
 
 export const discardWorkMessage =
-  'Discard this practice attempt? Your decisions and report notes are not saved anywhere and will be lost.';
+  'Discard this practice attempt? Your decisions, evidence citations and report notes are not saved anywhere and will be lost.';
 
 const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'brief', number: '01', label: 'Brief' },
@@ -28,8 +30,11 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'report', number: '05', label: 'Report' },
 ];
 
+const firstGradedIndex = steps.findIndex((item) => item.id === 'results');
+
 // Empty on purpose: prefilled text would give away the case's conclusions.
 const initialReport: ReportDraft = {
+  initialRead: '',
   title: '',
   disposition: '',
   confidence: '',
@@ -47,6 +52,7 @@ export default function Investigation({
   const [step, setStep] = useState<StepId>('brief');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState(casePackage.evidence[0]?.id ?? '');
   const [decisions, setDecisions] = useState<Decisions>({});
+  const [citations, setCitations] = useState<Citations>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
 
@@ -56,13 +62,19 @@ export default function Investigation({
   if (currentIndex > furthestIndex) {
     setFurthestIndex(currentIndex);
   }
+  // Steps stay open once reached; Feedback and Report also need a current submission.
+  const isStepAvailable = (index: number) =>
+    index <= furthestIndex && (index < firstGradedIndex || isSubmitted);
   const answeredCount = Object.keys(decisions).length;
   // Graded once here; feedback and report are only shown once the decisions are submitted.
   const result = useMemo(
     () => grade(casePackage.claims, answerKey, casePackage.scoring, decisions),
     [casePackage, answerKey, decisions],
   );
-  const hasWork = answeredCount > 0 || reportDraft !== initialReport;
+  const hasWork =
+    answeredCount > 0 ||
+    Object.values(citations).some((cited) => cited?.length) ||
+    reportDraft !== initialReport;
 
   useEffect(() => {
     onWorkChange?.(hasWork);
@@ -81,6 +93,43 @@ export default function Investigation({
       onWorkChange?.(false);
     };
   }, [hasWork, onWorkChange]);
+
+  // The URL hash mirrors the step so browser Back/Forward move between steps.
+  const isFirstSync = useRef(true);
+  useEffect(() => {
+    const target = stepHash(casePackage.id, step);
+    if (window.location.hash !== target) {
+      // On mount, a deep link to a step that state no longer allows is replaced, not stacked.
+      const route = parseHash(window.location.hash);
+      if (isFirstSync.current && route && route !== 'overview') {
+        window.history.replaceState(null, '', target);
+      } else {
+        window.location.hash = target;
+      }
+    }
+    isFirstSync.current = false;
+    const label = steps.find((item) => item.id === step)?.label;
+    document.title = `${label} — ${casePackage.id} — CaseForge`;
+  }, [casePackage.id, step]);
+
+  useEffect(() => {
+    function followHash() {
+      const route = parseHash(window.location.hash);
+      if (!route || route === 'overview' || route.caseId !== casePackage.id) {
+        return;
+      }
+      const requested = steps.findIndex((item) => item.id === route.step);
+      // Unavailable steps (e.g. Feedback before submission) fall back to the furthest open one.
+      const fallback = isSubmitted ? furthestIndex : Math.min(furthestIndex, firstGradedIndex - 1);
+      const target = steps[requested >= 0 && isStepAvailable(requested) ? requested : fallback]!.id;
+      if (target !== route.step) {
+        window.history.replaceState(null, '', stepHash(casePackage.id, target));
+      }
+      setStep(target);
+    }
+    window.addEventListener('hashchange', followHash);
+    return () => window.removeEventListener('hashchange', followHash);
+  });
 
   useEffect(() => {
     const selector =
@@ -103,6 +152,21 @@ export default function Investigation({
     setIsSubmitted(false);
   }
 
+  // Citations are feedback-only, so changing them does not invalidate a submission.
+  function toggleCitation(claimId: string, evidenceId: string) {
+    setCitations((current) => {
+      const cited = current[claimId] ?? [];
+      const next = cited.includes(evidenceId)
+        ? cited.filter((id) => id !== evidenceId)
+        : [...cited, evidenceId];
+      // Keep evidence-pack order so feedback and export read consistently.
+      const ordered = casePackage.evidence
+        .map((record) => record.id)
+        .filter((id) => next.includes(id));
+      return { ...current, [claimId]: ordered };
+    });
+  }
+
   function resetCase() {
     if (hasWork && !window.confirm(discardWorkMessage)) {
       return;
@@ -110,6 +174,7 @@ export default function Investigation({
     setStep('brief');
     setFurthestIndex(0);
     setDecisions({});
+    setCitations({});
     setIsSubmitted(false);
     setSelectedEvidenceId(casePackage.evidence[0]?.id ?? '');
     setReportDraft(initialReport);
@@ -158,9 +223,7 @@ export default function Investigation({
       <nav aria-label="Investigation steps" className="investigation-stepper">
         {steps.map((item, index) => {
           const isCurrent = item.id === step;
-          // Steps stay open once reached; Feedback and Report also need a current submission.
-          const needsSubmission = item.id === 'results' || item.id === 'report';
-          const isAvailable = index <= furthestIndex && (!needsSubmission || isSubmitted);
+          const isAvailable = isStepAvailable(index);
           const isComplete =
             (index < furthestIndex &&
               (item.id === 'brief' || item.id === 'evidence' || isSubmitted)) ||
@@ -265,6 +328,23 @@ export default function Investigation({
             selectedId={selectedEvidenceId}
             onSelect={(record) => setSelectedEvidenceId(record.id)}
           />
+          <div className="report-form initial-read">
+            <label>
+              <span>Your initial read (before you see the AI summary)</span>
+              <textarea
+                aria-describedby="initial-read-hint"
+                maxLength={3000}
+                rows={3}
+                value={reportDraft.initialRead}
+                onChange={(event) => changeReport('initialRead', event.currentTarget.value)}
+                placeholder="Optional. What do you think happened, and what would you check first?"
+              />
+            </label>
+            <p className="initial-read-hint" id="initial-read-hint">
+              Optional and not scored. Committing to a view first helps you notice where the triage
+              summary sways you. If you write one, it appears in your exported report.
+            </p>
+          </div>
           <div className="step-footer">
             <span>Keep observations separate from assumptions.</span>
             <button className="button-primary" onClick={() => setStep('claims')} type="button">
@@ -290,9 +370,12 @@ export default function Investigation({
             </span>
           </div>
           <ClaimReview
+            citations={citations}
             claims={casePackage.claims}
             decisions={decisions}
+            evidence={casePackage.evidence}
             onDecision={chooseDecision}
+            onToggleCitation={toggleCitation}
             triageText={casePackage.triageSummary.text}
           />
           <div className="step-footer">
@@ -334,6 +417,7 @@ export default function Investigation({
           </div>
           <ResultsView
             answerKey={answerKey}
+            citations={citations}
             claims={casePackage.claims}
             decisions={decisions}
             result={result}
@@ -353,6 +437,7 @@ export default function Investigation({
           <ReportBuilder
             answerKey={answerKey}
             casePackage={casePackage}
+            citations={citations}
             decisions={decisions}
             result={result}
             draft={reportDraft}

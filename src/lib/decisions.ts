@@ -9,3 +9,6 @@ export const decisionOptions: { value: EvidenceDecision; label: string; shortLab
 export function labelText(label: EvidenceDecision): string {
   return decisionOptions.find((option) => option.value === label)?.label ?? label;
 }
+
+/** Learner-selected evidence IDs per claim. In memory only; never scored. */
+export type Citations = Partial<Record<string, string[]>>;

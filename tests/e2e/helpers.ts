@@ -27,8 +27,8 @@ export const oneWrongResult = grade(casePackage.claims, answerKey, casePackage.s
 
 export async function chooseDecisions(page: Page, decisions: readonly (readonly string[])[]) {
   for (const [claimId, label] of decisions) {
-    const group = page.getByRole('group', { name: `Evidence classification for ${claimId}` });
-    await group.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+    const group = page.getByRole('radiogroup', { name: `Evidence classification for ${claimId}` });
+    await group.getByRole('radio', { name: new RegExp(`^${label}`) }).check();
   }
 }
 
@@ -64,4 +64,12 @@ export async function openReportEditor(page: Page) {
   await openFeedback(page);
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
   await expect(page.getByLabel('Findings and rationale')).toBeVisible();
+}
+
+export async function openEvidenceDrawer(page: Page, claimId: string) {
+  const trigger = page.getByRole('button', { name: `View evidence for ${claimId}` });
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: `Evidence for ${claimId}` });
+  await expect(drawer).toBeVisible();
+  return { trigger, drawer };
 }

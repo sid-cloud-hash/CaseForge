@@ -2,7 +2,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { beginCase, openClaimAudit, openEvidence, openFeedback, openReportEditor } from './helpers';
+import {
+  beginCase,
+  openClaimAudit,
+  openEvidence,
+  openEvidenceDrawer,
+  openFeedback,
+  openReportEditor,
+  submitExpectedDecisions,
+} from './helpers';
 
 const qualityOutputDirectory = process.env.CASEFORGE_QUALITY_OUTPUT_DIRECTORY;
 
@@ -59,6 +67,34 @@ test('has no critical or serious axe violations in the evidence explorer', async
 test('has no critical or serious axe violations in the claim audit', async ({ page }) => {
   await openClaimAudit(page);
   await recordAccessibilityScan(page, 'claim audit');
+});
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`has no critical or serious axe violations in the evidence drawer at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await openClaimAudit(page);
+    const { drawer } = await openEvidenceDrawer(page, 'CLM-01');
+    await drawer.getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1041' }).check();
+    await recordAccessibilityScan(page, `evidence drawer ${viewport.width}px`);
+  });
+}
+
+test('has no critical or serious axe violations in feedback with learner citations', async ({
+  page,
+}) => {
+  await openClaimAudit(page);
+  const { drawer } = await openEvidenceDrawer(page, 'CLM-01');
+  await drawer.getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1045' }).check();
+  await page.keyboard.press('Escape');
+  await submitExpectedDecisions(page);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expect(page.getByText('You also cited: EVT-1045.', { exact: false })).toBeVisible();
+  await recordAccessibilityScan(page, 'feedback with citations');
 });
 
 test('has no critical or serious axe violations in feedback', async ({ page }) => {

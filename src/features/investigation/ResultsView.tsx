@@ -1,6 +1,12 @@
 import type { CSSProperties } from 'react';
-import type { AnswerKey, FailureMode, GradingResult, TriageClaim } from '../../cases/types';
-import { labelText } from '../../lib/decisions';
+import type {
+  AnswerKey,
+  EvidenceDecision,
+  FailureMode,
+  GradingResult,
+  TriageClaim,
+} from '../../cases/types';
+import { labelText, type Citations } from '../../lib/decisions';
 import type { Decisions } from '../../lib/grading/grade';
 
 const failureModeLabels: Record<FailureMode, string> = {
@@ -16,10 +22,35 @@ const failureModeLabels: Record<FailureMode, string> = {
   'count-drift': 'Count drift',
 };
 
+// Unscored: the key lists a minimal set, and other records can also be defensible.
+function CitationFeedback({ cited, keyEvidence }: { cited: string[]; keyEvidence: string[] }) {
+  const alsoCited = cited.filter((id) => !keyEvidence.includes(id));
+  const notCited = keyEvidence.filter((id) => !cited.includes(id));
+
+  return (
+    <div className="feedback-learner-citations">
+      <p>
+        You cited: <strong>{cited.length ? cited.join(', ') : 'None cited'}</strong>
+      </p>
+      {cited.length > 0 && notCited.length > 0 && (
+        <p>The answer key also uses: {notCited.join(', ')}</p>
+      )}
+      {alsoCited.length > 0 && (
+        <p>
+          You also cited: {alsoCited.join(', ')}. These are outside the answer key&apos;s minimal
+          set; check whether each one supports your decision.
+        </p>
+      )}
+      <small>Citations are not scored.</small>
+    </div>
+  );
+}
+
 export default function ResultsView({
   claims,
   answerKey,
   decisions,
+  citations,
   result,
   onOpenEvidence,
   onContinue,
@@ -28,12 +59,20 @@ export default function ResultsView({
   claims: TriageClaim[];
   answerKey: AnswerKey;
   decisions: Decisions;
+  citations: Citations;
   result: GradingResult;
   onOpenEvidence: (evidenceId: string) => void;
   onContinue: () => void;
   onRetry: () => void;
 }) {
   const scoreShare = (result.score ?? 0) / result.maximumScore;
+  // "Accepted" means Supported; Contradicted and Not established both override the triage.
+  const accepted = (labels: (EvidenceDecision | undefined)[]) =>
+    labels.filter((label) => label === 'supported').length;
+  const learnerDecisions = claims.map((claim) => decisions[claim.id]);
+  const keyDecisions = claims.map(
+    (claim) => answerKey.find((entry) => entry.claimId === claim.id)?.expectedDecision,
+  );
 
   return (
     <section aria-labelledby="results-title" className="results-view">
@@ -61,6 +100,13 @@ export default function ResultsView({
             score measures decisions against this formative exercise rubric only; it does not
             measure professional competence.
           </p>
+          <p className="ai-agreement">
+            <strong>AI agreement:</strong> you accepted {accepted(learnerDecisions)} of{' '}
+            {claims.length} simulated triage claims and overrode{' '}
+            {claims.length - accepted(learnerDecisions)}. The answer key accepts{' '}
+            {accepted(keyDecisions)} and overrides {claims.length - accepted(keyDecisions)}.
+            Informational only; not scored.
+          </p>
         </div>
       </div>
 
@@ -69,6 +115,7 @@ export default function ResultsView({
           const answer = answerKey.find((entry) => entry.claimId === claim.id);
           const submitted = decisions[claim.id];
           const correct = submitted === answer?.expectedDecision;
+          const cited = citations[claim.id] ?? [];
 
           if (!answer) {
             return null;
@@ -105,13 +152,14 @@ export default function ResultsView({
                 <p>{answer.whyAlternativesAreWeaker}</p>
               </details>
               <div className="feedback-citations">
-                <span>Evidence used</span>
+                <span>The answer key uses</span>
                 {answer.evidenceIds.map((evidenceId) => (
                   <button key={evidenceId} onClick={() => onOpenEvidence(evidenceId)} type="button">
                     {evidenceId} ↗
                   </button>
                 ))}
               </div>
+              <CitationFeedback cited={cited} keyEvidence={answer.evidenceIds} />
             </article>
           );
         })}
