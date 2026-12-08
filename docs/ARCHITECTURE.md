@@ -40,51 +40,61 @@ For a single free formative case, the Worker adds another deployment target, req
 
 Avoid adding a client router until the MVP has multiple genuine routes. Avoid global state libraries for one investigation flow; use React state/hooks and small feature-level modules.
 
-## 4. Suggested project structure
+## 4. Project structure
+
+Tracked layout on `main` at `febd6cb` (from `git ls-files`; root dotfiles and generated or ignored directories omitted):
 
 ```text
 .
 ├── .github/
-│   ├── workflows/ci.yml
-│   └── copilot-instructions.md
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── ARCHITECTURE_DECISIONS.md
-│   ├── CASE_CONTENT_STANDARD.md
-│   ├── IMPLEMENTATION_PLAN.md
-│   ├── MVP_SCOPE.md
-│   ├── PRODUCT_BRIEF.md
-│   ├── QUALITY_GATES.md
-│   └── SECURITY_BASELINE.md
-├── public/
+│   ├── copilot-instructions.md
+│   ├── pull_request_template.md
+│   └── workflows/
+│       ├── ci.yml
+│       └── windows-installer.yml
+├── docs/                      # product, architecture, content, security, quality, roadmap
+├── scripts/
+│   ├── quality-report.mjs
+│   └── quality-report.test.mjs
 ├── src/
-│   ├── app/
-│   ├── components/
-│   │   ├── layout/
-│   │   └── ui/
-│   ├── features/
-│   │   └── investigation/
+│   ├── App.tsx
+│   ├── App.test.tsx
+│   ├── main.tsx
 │   ├── cases/
 │   │   └── case-001/
-│   │       ├── evidence.ts
-│   │       ├── claims.ts
-│   │       ├── answer-key.ts
-│   │       └── case.test.ts
-│   ├── lib/
-│   │   ├── grading/
-│   │   └── report/
+│   │       ├── case.ts        # evidence, claims, triage summary and answer key together
+│   │       ├── case.test.ts
+│   │       ├── grading.ts
+│   │       └── types.ts
+│   ├── features/
+│   │   └── investigation/
+│   │       ├── Investigation.tsx
+│   │       ├── Investigation.test.tsx
+│   │       └── investigation.css
 │   ├── styles/
-│   └── main.tsx
+│   │   ├── global.css
+│   │   └── tokens.css
+│   └── test/
+│       └── setup.ts
+├── src-tauri/                 # Tauri 2 Windows shell (Cargo.toml, Cargo.lock, build.rs, tauri.conf.json, src/, icons/)
 ├── tests/
 │   └── e2e/
+│       ├── accessibility.spec.ts
+│       ├── app-shell.spec.ts
+│       └── helpers.ts
+├── AGENTS.md
+├── README.md
+├── eslint.config.js
 ├── index.html
 ├── package.json
-├── tsconfig*.json
-├── vite.config.ts
-└── README.md
+├── package-lock.json
+├── playwright.config.ts
+├── rust-toolchain.toml
+├── tsconfig.json
+└── vite.config.ts
 ```
 
-This is a guide, not a requirement to create every folder before it is used. Keep components cohesive and do not build abstraction for hypothetical future cases.
+The answer key currently lives in the same `case.ts` object as learner-facing data. Roadmap Phase 2 (P2-1 to P2-3) plans to split it into `answer-key.ts`, move grading and report helpers under `src/lib/`, and add a case registry; update this tree when that lands. Keep components cohesive and do not build abstraction for hypothetical future cases.
 
 ## 5. Case and assessment data
 
