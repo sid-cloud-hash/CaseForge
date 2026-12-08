@@ -61,7 +61,7 @@ describe('Case 001 content integrity', () => {
   });
 
   it('marks the scenario as synthetic and awaiting independent review', () => {
-    expect(case001.status).toBe('draft-pending-independent-review');
+    expect(case001.status).toBe('draft');
     expect(case001.syntheticNotice.toLowerCase()).toContain('fictional');
     expect(case001.provenance.construction.toLowerCase()).toContain('synthetic');
   });

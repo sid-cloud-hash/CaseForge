@@ -4,6 +4,7 @@ import type { AnswerKey } from '../types';
  * Instructor answer key for CF-001. Kept apart from the learner-facing case
  * content, but bundled with the app: it is inspectable by design, not secret.
  */
+// acceptableAlternatives stay empty until the independent reviewer decides (CASE_001_REVIEW.md note 3).
 export const case001AnswerKey = [
   {
     claimId: 'CLM-01',
@@ -15,6 +16,8 @@ export const case001AnswerKey = [
       'This supports the failed-attempt statement only. It does not establish that any of the six accounts was accessed successfully.',
     whyAlternativesAreWeaker:
       '“Contradicted” conflicts with the explicit summary. “Not established” is too cautious for the specific count and outcome fields that are directly recorded.',
+    acceptableAlternatives: [],
+    failureMode: 'faithful',
   },
   {
     claimId: 'CLM-02',
@@ -25,6 +28,8 @@ export const case001AnswerKey = [
       'The export omits factor type and challenge origin. The satisfied status does not prove who completed the challenge.',
     whyAlternativesAreWeaker:
       '“Supported” conflicts with the recorded outcome. “Not established” is weaker because the narrow claim about the provider-recorded status is explicitly answered by the event.',
+    acceptableAlternatives: [],
+    failureMode: 'outcome-inversion',
   },
   {
     claimId: 'CLM-03',
@@ -36,6 +41,8 @@ export const case001AnswerKey = [
       'The rule configuration shows what would happen to a matching message, not whether a message matched or was delivered. The evidence pack contains no message trace or recipient-delivery confirmation.',
     whyAlternativesAreWeaker:
       '“Supported” confuses a configured forwarding action with proof that the action occurred. “Contradicted” would assert that no message was delivered, which the missing delivery telemetry cannot establish.',
+    acceptableAlternatives: [],
+    failureMode: 'config-as-effect',
   },
   {
     claimId: 'CLM-04',
@@ -47,6 +54,8 @@ export const case001AnswerKey = [
       'The exercise uses reserved example addresses deliberately. Do not map the address to a real person, country, organisation, or threat actor.',
     whyAlternativesAreWeaker:
       '“Supported” invents a location not present in the records. “Contradicted” would imply a verified alternative location; the defensible classification is that the claimed physical location is not established.',
+    acceptableAlternatives: [],
+    failureMode: 'unsupported-geolocation',
   },
   {
     claimId: 'CLM-05',
@@ -58,5 +67,7 @@ export const case001AnswerKey = [
       'The observation window ends while the job is still running. The evidence pack does not include later job status, export artifact confirmation, download telemetry, mailbox delivery trace, or network egress evidence. The correct conclusion is unresolved, not “nothing happened.”',
     whyAlternativesAreWeaker:
       '“Supported” treats a query count and a running job as proof of completed transfer. “Contradicted” would claim the transfer did not happen, which the supplied evidence also cannot establish.',
+    acceptableAlternatives: [],
+    failureMode: 'overclaimed-impact',
   },
 ] satisfies AnswerKey;

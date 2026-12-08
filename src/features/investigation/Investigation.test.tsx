@@ -245,3 +245,19 @@ describe('Case 001 investigation workflow', () => {
     expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
   });
 });
+
+describe('Triage failure-mode labels', () => {
+  it('shows each claim’s failure mode only after submission', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(screen.queryByText(/Triage pattern:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getAllByText(/^Triage pattern:/)).toHaveLength(5);
+    expect(screen.getByText('Triage pattern: Outcome inversion')).toBeInTheDocument();
+  });
+});

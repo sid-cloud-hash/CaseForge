@@ -19,6 +19,28 @@ export interface TriageClaim {
   context: string;
 }
 
+export type CaseStatus = 'draft' | 'reviewed' | 'released';
+
+/** How a simulated triage statement relates to the evidence. Shown only after submission. */
+export type FailureMode =
+  | 'faithful'
+  | 'outcome-inversion'
+  | 'config-as-effect'
+  | 'unsupported-geolocation'
+  | 'overclaimed-impact'
+  | 'inference-as-fact'
+  | 'hallucinated-artifact'
+  | 'timeline-reorder'
+  | 'actor-misattribution'
+  | 'count-drift';
+
+/** A reviewer-approved answer other than the expected one, and when it is acceptable. */
+export interface AcceptableAlternative {
+  decision: EvidenceDecision;
+  evidenceIds: string[];
+  condition: string;
+}
+
 export interface ClaimAnswer {
   claimId: string;
   expectedDecision: EvidenceDecision;
@@ -26,6 +48,8 @@ export interface ClaimAnswer {
   rationale: string;
   limitation: string;
   whyAlternativesAreWeaker: string;
+  acceptableAlternatives: AcceptableAlternative[];
+  failureMode?: FailureMode;
 }
 
 /** Instructor-only: kept in each case's answer-key.ts, apart from learner-facing content. */
@@ -37,13 +61,33 @@ export interface CaseCoverage {
   interpretationWarning: string;
 }
 
+export interface CaseReviewer {
+  name: string;
+  role: string;
+  reviewedOn: string;
+  decision: 'approved' | 'changes-requested';
+}
+
+export interface CaseChange {
+  version: string;
+  date: string;
+  summary: string;
+}
+
+export interface CaseReview {
+  authoredOn: string;
+  reviewers: CaseReviewer[];
+  changeHistory: CaseChange[];
+}
+
 export interface CasePackage {
   id: string;
   version: string;
   title: string;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
   estimatedMinutes: number;
-  status: 'draft-pending-independent-review';
+  status: CaseStatus;
+  review: CaseReview;
   syntheticNotice: string;
   scenario: string;
   learningObjectives: string[];

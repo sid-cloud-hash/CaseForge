@@ -13,7 +13,19 @@ export const case001 = {
   title: 'Suspicious sign-in, confident AI',
   difficulty: 'beginner',
   estimatedMinutes: 25,
-  status: 'draft-pending-independent-review',
+  status: 'draft',
+  // Matches docs/CASE_001_REVIEW.md: independent SOC practitioner review not yet recorded.
+  review: {
+    authoredOn: '2026-10-30',
+    reviewers: [],
+    changeHistory: [
+      {
+        version: '0.1.0',
+        date: '2026-10-30',
+        summary: 'Initial draft. Independent SOC practitioner review pending.',
+      },
+    ],
+  },
   syntheticNotice:
     'All people, organisations, systems, records, and events in this case are fictional. The data is constructed for training and must not be treated as real incident telemetry.',
   scenario:

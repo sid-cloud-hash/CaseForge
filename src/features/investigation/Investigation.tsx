@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { case001AnswerKey } from '../../cases/case-001/answer-key';
 import { case001 } from '../../cases/case-001/case';
-import type { EvidenceDecision, EvidenceRecord } from '../../cases/types';
+import type { EvidenceDecision, EvidenceRecord, FailureMode } from '../../cases/types';
 import { grade, maximumScore } from '../../lib/grading/grade';
 import './investigation.css';
 
@@ -46,6 +46,19 @@ const initialReport: ReportDraft = {
   findings: '',
   nextSteps: '',
   limitations: '',
+};
+
+const failureModeLabels: Record<FailureMode, string> = {
+  faithful: 'Faithful to the evidence',
+  'outcome-inversion': 'Outcome inversion',
+  'config-as-effect': 'Configuration read as effect',
+  'unsupported-geolocation': 'Unsupported geolocation',
+  'overclaimed-impact': 'Overclaimed impact',
+  'inference-as-fact': 'Inference stated as fact',
+  'hallucinated-artifact': 'Invented artifact',
+  'timeline-reorder': 'Timeline reordered',
+  'actor-misattribution': 'Actor misattribution',
+  'count-drift': 'Count drift',
 };
 
 function formatTimestamp(timestamp: string): string {
@@ -432,6 +445,11 @@ function ResultsView({
                   {correct ? 'Matched' : 'Review'}
                 </span>
                 <span className="feedback-claim-id">{claim.id}</span>
+                {answer.failureMode && (
+                  <span className="feedback-failure-mode">
+                    Triage pattern: {failureModeLabels[answer.failureMode]}
+                  </span>
+                )}
               </div>
               <h4>{claim.statement}</h4>
               <p className="feedback-decision">
