@@ -1,5 +1,11 @@
 import type { CSSProperties } from 'react';
-import type { AnswerKey, FailureMode, GradingResult, TriageClaim } from '../../cases/types';
+import type {
+  AnswerKey,
+  EvidenceDecision,
+  FailureMode,
+  GradingResult,
+  TriageClaim,
+} from '../../cases/types';
 import { labelText, type Citations } from '../../lib/decisions';
 import type { Decisions } from '../../lib/grading/grade';
 
@@ -60,6 +66,13 @@ export default function ResultsView({
   onRetry: () => void;
 }) {
   const scoreShare = (result.score ?? 0) / result.maximumScore;
+  // "Accepted" means Supported; Contradicted and Not established both override the triage.
+  const accepted = (labels: (EvidenceDecision | undefined)[]) =>
+    labels.filter((label) => label === 'supported').length;
+  const learnerDecisions = claims.map((claim) => decisions[claim.id]);
+  const keyDecisions = claims.map(
+    (claim) => answerKey.find((entry) => entry.claimId === claim.id)?.expectedDecision,
+  );
 
   return (
     <section aria-labelledby="results-title" className="results-view">
@@ -86,6 +99,13 @@ export default function ResultsView({
             You matched {result.correctCount} of {result.claimCount} expected classifications. This
             score measures decisions against this formative exercise rubric only; it does not
             measure professional competence.
+          </p>
+          <p className="ai-agreement">
+            <strong>AI agreement:</strong> you accepted {accepted(learnerDecisions)} of{' '}
+            {claims.length} simulated triage claims and overrode{' '}
+            {claims.length - accepted(learnerDecisions)}. The answer key accepts{' '}
+            {accepted(keyDecisions)} and overrides {claims.length - accepted(keyDecisions)}.
+            Informational only; not scored.
           </p>
         </div>
       </div>

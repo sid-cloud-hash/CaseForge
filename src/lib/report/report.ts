@@ -3,6 +3,8 @@ import { labelText, type Citations } from '../decisions';
 import type { Decisions } from '../grading/grade';
 
 export interface ReportDraft {
+  /** Written on the Evidence step, before the simulated triage summary is shown. */
+  initialRead: string;
   title: string;
   disposition: string;
   confidence: string;
@@ -106,6 +108,9 @@ export function buildReportMarkdown(
     '- Prepared in: CaseForge formative investigation exercise',
     `- Claim-label score: ${result.score === null ? 'Not submitted' : `${result.score}/${result.maximumScore} (practice rubric only)`}`,
     '',
+    ...(draft.initialRead.trim()
+      ? ['## Initial read (before AI summary)', escapeMarkdown(draft.initialRead), '']
+      : []),
     '## Assessment',
     escapeMarkdown(draft.disposition || 'Not provided.'),
     '',

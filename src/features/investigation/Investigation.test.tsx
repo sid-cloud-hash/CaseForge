@@ -320,6 +320,42 @@ describe('Learner evidence citations', () => {
   });
 });
 
+describe('Initial read and AI agreement', () => {
+  it('keeps an optional initial read for the export and summarises AI agreement', async () => {
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    expect(screen.queryByText('Automated triage draft')).not.toBeInTheDocument();
+    const initialRead = screen.getByLabelText('Your initial read (before you see the AI summary)');
+    expect(initialRead).toHaveAttribute('maxLength', '3000');
+    await user.type(initialRead, 'Password spray, then MFA approval?');
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText(/AI agreement:/).closest('p')).toHaveTextContent(
+      'AI agreement: you accepted 1 of 5 simulated triage claims and overrode 4. The answer key accepts 1 and overrides 4. Informational only; not scored.',
+    );
+
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      '## Initial read (before AI summary) Password spray, then MFA approval?',
+    );
+  });
+
+  it('does not require an initial read to continue', async () => {
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    expect(screen.getByText('Automated triage draft')).toBeInTheDocument();
+  });
+});
+
 describe('Triage failure-mode labels', () => {
   it('shows each claim’s failure mode only after submission', async () => {
     const user = userEvent.setup();

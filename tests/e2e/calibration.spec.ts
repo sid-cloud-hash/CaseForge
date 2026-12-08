@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { openClaimAudit, openEvidenceDrawer, submitExpectedDecisions } from './helpers';
+import {
+  chooseDecisions,
+  openClaimAudit,
+  openEvidence,
+  openEvidenceDrawer,
+  submitExpectedDecisions,
+} from './helpers';
 
 test('opens a per-claim evidence drawer as a side panel and returns focus on close', async ({
   page,
@@ -109,4 +115,38 @@ test('asks before discarding citations even without decisions', async ({ page })
   expect(dialogs).toHaveLength(1);
   expect(dialogs[0]).toContain('evidence citations');
   await expect(page.getByText('Your evidence: EVT-1047')).toBeVisible();
+});
+
+test('records an optional initial read before the triage summary and reports AI agreement', async ({
+  page,
+}) => {
+  await openEvidence(page);
+  await expect(page.getByText('Automated triage draft')).toHaveCount(0);
+  await page
+    .getByLabel('Your initial read (before you see the AI summary)')
+    .fill('Looks like a *password spray* followed by an approved MFA prompt.');
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await expect(page.getByText('Automated triage draft')).toBeVisible();
+
+  // Learner accepts CLM-01 and CLM-04; the key accepts only CLM-01.
+  await chooseDecisions(page, [
+    ['CLM-01', 'Supported'],
+    ['CLM-02', 'Contradicted'],
+    ['CLM-03', 'Not established'],
+    ['CLM-04', 'Supported'],
+    ['CLM-05', 'Not established'],
+  ]);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expect(page.locator('.score-ring strong')).toHaveText('80');
+  await expect(page.locator('.ai-agreement')).toHaveText(
+    'AI agreement: you accepted 2 of 5 simulated triage claims and overrode 3. The answer key accepts 1 and overrides 4. Informational only; not scored.',
+  );
+
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download Markdown/ }).click();
+  const markdown = await readFile((await (await downloadPromise).path())!, 'utf8');
+  expect(markdown).toContain(
+    '## Initial read (before AI summary)\nLooks like a \\*password spray\\* followed by an approved MFA prompt.\n\n## Assessment',
+  );
 });

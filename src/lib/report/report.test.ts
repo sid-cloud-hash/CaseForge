@@ -13,6 +13,7 @@ import {
 } from './report';
 
 const emptyDraft: ReportDraft = {
+  initialRead: '',
   title: '',
   disposition: '',
   confidence: '',
@@ -86,11 +87,32 @@ describe('buildReportMarkdown', () => {
   });
 });
 
+describe('initial read section', () => {
+  it('is omitted when empty and escaped before the assessment when filled', () => {
+    const { casePackage, answerKey } = case001;
+    const result = grade(casePackage.claims, answerKey, casePackage.scoring, {});
+    expect(buildReportMarkdown(casePackage, answerKey, emptyDraft, {}, result)).not.toContain(
+      'Initial read',
+    );
+    const markdown = buildReportMarkdown(
+      casePackage,
+      answerKey,
+      { ...emptyDraft, initialRead: '# Looks like *spray*' },
+      {},
+      result,
+    );
+    expect(markdown).toContain(
+      '## Initial read (before AI summary)\n\\# Looks like \\*spray\\*\n\n## Assessment',
+    );
+  });
+});
+
 // Golden files: any change to exported Markdown must be a reviewed snapshot update.
 describe.each(cases.map((entry) => [entry.id, entry] as const))(
   '%s exported Markdown',
   (_id, { casePackage, answerKey }) => {
     const draft: ReportDraft = {
+      initialRead: '',
       title: 'Golden report',
       disposition: 'Suspicious activity — scope remains under investigation',
       confidence: 'Moderate overall; several important evidence gaps remain',

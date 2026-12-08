@@ -31,6 +31,7 @@ const steps: { id: StepId; number: string; label: string }[] = [
 
 // Empty on purpose: prefilled text would give away the case's conclusions.
 const initialReport: ReportDraft = {
+  initialRead: '',
   title: '',
   disposition: '',
   confidence: '',
@@ -286,6 +287,23 @@ export default function Investigation({
             selectedId={selectedEvidenceId}
             onSelect={(record) => setSelectedEvidenceId(record.id)}
           />
+          <div className="report-form initial-read">
+            <label>
+              <span>Your initial read (before you see the AI summary)</span>
+              <textarea
+                aria-describedby="initial-read-hint"
+                maxLength={3000}
+                rows={3}
+                value={reportDraft.initialRead}
+                onChange={(event) => changeReport('initialRead', event.currentTarget.value)}
+                placeholder="Optional. What do you think happened, and what would you check first?"
+              />
+            </label>
+            <p className="initial-read-hint" id="initial-read-hint">
+              Optional and not scored. Committing to a view first helps you notice where the triage
+              summary sways you. If you write one, it appears in your exported report.
+            </p>
+          </div>
           <div className="step-footer">
             <span>Keep observations separate from assumptions.</span>
             <button className="button-primary" onClick={() => setStep('claims')} type="button">
