@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AnswerKey, CasePackage, EvidenceDecision } from '../../cases/types';
 import type { Citations } from '../../lib/decisions';
 import { grade, type Decisions } from '../../lib/grading/grade';
 import type { ReportDraft } from '../../lib/report/report';
+import { parseHash, stepHash } from '../../lib/route';
 import ClaimReview from './ClaimReview';
 import EvidenceExplorer from './EvidenceExplorer';
 import ReportBuilder from './ReportBuilder';
@@ -28,6 +29,8 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'results', number: '04', label: 'Feedback' },
   { id: 'report', number: '05', label: 'Report' },
 ];
+
+const firstGradedIndex = steps.findIndex((item) => item.id === 'results');
 
 // Empty on purpose: prefilled text would give away the case's conclusions.
 const initialReport: ReportDraft = {
@@ -59,6 +62,9 @@ export default function Investigation({
   if (currentIndex > furthestIndex) {
     setFurthestIndex(currentIndex);
   }
+  // Steps stay open once reached; Feedback and Report also need a current submission.
+  const isStepAvailable = (index: number) =>
+    index <= furthestIndex && (index < firstGradedIndex || isSubmitted);
   const answeredCount = Object.keys(decisions).length;
   // Graded once here; feedback and report are only shown once the decisions are submitted.
   const result = useMemo(
@@ -87,6 +93,43 @@ export default function Investigation({
       onWorkChange?.(false);
     };
   }, [hasWork, onWorkChange]);
+
+  // The URL hash mirrors the step so browser Back/Forward move between steps.
+  const isFirstSync = useRef(true);
+  useEffect(() => {
+    const target = stepHash(casePackage.id, step);
+    if (window.location.hash !== target) {
+      // On mount, a deep link to a step that state no longer allows is replaced, not stacked.
+      const route = parseHash(window.location.hash);
+      if (isFirstSync.current && route && route !== 'overview') {
+        window.history.replaceState(null, '', target);
+      } else {
+        window.location.hash = target;
+      }
+    }
+    isFirstSync.current = false;
+    const label = steps.find((item) => item.id === step)?.label;
+    document.title = `${label} — ${casePackage.id} — CaseForge`;
+  }, [casePackage.id, step]);
+
+  useEffect(() => {
+    function followHash() {
+      const route = parseHash(window.location.hash);
+      if (!route || route === 'overview' || route.caseId !== casePackage.id) {
+        return;
+      }
+      const requested = steps.findIndex((item) => item.id === route.step);
+      // Unavailable steps (e.g. Feedback before submission) fall back to the furthest open one.
+      const fallback = isSubmitted ? furthestIndex : Math.min(furthestIndex, firstGradedIndex - 1);
+      const target = steps[requested >= 0 && isStepAvailable(requested) ? requested : fallback]!.id;
+      if (target !== route.step) {
+        window.history.replaceState(null, '', stepHash(casePackage.id, target));
+      }
+      setStep(target);
+    }
+    window.addEventListener('hashchange', followHash);
+    return () => window.removeEventListener('hashchange', followHash);
+  });
 
   useEffect(() => {
     const selector =
@@ -180,9 +223,7 @@ export default function Investigation({
       <nav aria-label="Investigation steps" className="investigation-stepper">
         {steps.map((item, index) => {
           const isCurrent = item.id === step;
-          // Steps stay open once reached; Feedback and Report also need a current submission.
-          const needsSubmission = item.id === 'results' || item.id === 'report';
-          const isAvailable = index <= furthestIndex && (!needsSubmission || isSubmitted);
+          const isAvailable = isStepAvailable(index);
           const isComplete =
             (index < furthestIndex &&
               (item.id === 'brief' || item.id === 'evidence' || isSubmitted)) ||

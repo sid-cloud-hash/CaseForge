@@ -150,3 +150,98 @@ test('records an optional initial read before the triage summary and reports AI 
     '## Initial read (before AI summary)\nLooks like a \\*password spray\\* followed by an approved MFA prompt.\n\n## Assessment',
   );
 });
+
+test('moves between steps with browser Back and Forward and titles each step', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('CaseForge — Evidence-first investigation practice');
+  await page.getByRole('button', { name: /Start the free case/ }).click();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/brief$/);
+  await expect(page).toHaveTitle('Brief — CF-001 — CaseForge');
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await expect(page).toHaveTitle('Evidence — CF-001 — CaseForge');
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await expect(page).toHaveTitle('Claim audit — CF-001 — CaseForge');
+  await submitExpectedDecisions(page);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/results$/);
+  await expect(page).toHaveTitle('Feedback — CF-001 — CaseForge');
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  await expect(page).toHaveTitle('Report — CF-001 — CaseForge');
+
+  const feedbackHeading = page.getByRole('heading', {
+    name: 'Review the reasoning, not just the score.',
+  });
+  await page.goBack();
+  await expect(feedbackHeading).toBeFocused();
+  await expect(page).toHaveTitle('Feedback — CF-001 — CaseForge');
+  await page.goBack();
+  await expect(
+    page.getByRole('heading', { name: 'Which statements survive scrutiny?' }),
+  ).toBeFocused();
+  await expect(page.getByText('5 / 5 decisions')).toBeVisible();
+  await page.goForward();
+  await expect(feedbackHeading).toBeFocused();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/results$/);
+  // Only step ids are in the URL.
+  expect(new URL(page.url()).hash).toBe('#/cases/CF-001/results');
+});
+
+test('falls back from deep links to steps that are not available', async ({ page }) => {
+  // A reload or fresh visit has no state, so later steps fall back to the brief.
+  await page.goto('/#/cases/CF-001/report');
+  await expect(page.getByRole('heading', { name: 'Start with what is known.' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/brief$/);
+  await expect(page).toHaveTitle('Brief — CF-001 — CaseForge');
+
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await chooseDecisions(page, [['CLM-01', 'Supported']]);
+  await page.evaluate(() => {
+    window.location.hash = '#/cases/CF-001/results';
+  });
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/claims$/);
+  await expect(page.getByText('1 / 5 decisions')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Start with what is known.' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/brief$/);
+});
+
+test('asks before Back leaves a case with work', async ({ page }) => {
+  const dialogs: string[] = [];
+  let answer = false;
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.type());
+    await (answer ? dialog.accept() : dialog.dismiss());
+  });
+  await openClaimAudit(page);
+  await chooseDecisions(page, [['CLM-01', 'Supported']]);
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Start with what is known.' })).toBeVisible();
+  expect(dialogs).toEqual([]);
+
+  await page.goBack();
+  await expect.poll(() => dialogs).toEqual(['confirm']);
+  await expect(page.getByRole('heading', { name: 'Start with what is known.' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/cases\/CF-001\/brief$/);
+  await page
+    .getByRole('navigation', { name: 'Investigation steps' })
+    .getByRole('button', { name: /Claim audit/ })
+    .click();
+  await expect(page.getByText('1 / 5 decisions')).toBeVisible();
+
+  answer = true;
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('button', { name: 'Overview' })
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveTitle('CaseForge — Evidence-first investigation practice');
+  // One confirm for the button; the hash change it causes must not ask again.
+  await page.waitForTimeout(100);
+  expect(dialogs).toEqual(['confirm', 'confirm']);
+});

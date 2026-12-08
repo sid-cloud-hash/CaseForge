@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as case001 from '../../cases/case-001';
 import Investigation from './Investigation';
 
@@ -20,6 +20,10 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
     await user.click(within(group).getByRole('radio', { name: new RegExp(`^${label}`) }));
   }
 }
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
 
 // jsdom has no modal dialog support; the browser behaviour is covered in E2E.
 beforeAll(() => {

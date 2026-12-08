@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { defaultCase } from './cases';
 import Investigation, { discardWorkMessage } from './features/investigation/Investigation';
+import { parseHash } from './lib/route';
 
 type View = 'overview' | 'investigation';
 
@@ -26,6 +27,16 @@ const principles = [
 ];
 
 const { casePackage } = defaultCase;
+const overviewTitle = document.title;
+
+// In-page anchors (#method, #main-content) are not routes and leave the view unchanged.
+function viewForHash(hash: string): View | undefined {
+  const route = parseHash(hash);
+  if (route === undefined) {
+    return undefined;
+  }
+  return route !== 'overview' && route.caseId === casePackage.id ? 'investigation' : 'overview';
+}
 const previewSentence = casePackage.claims.find(
   (claim) => claim.id === defaultCase.previewClaimId,
 )?.triageSentence;
@@ -36,8 +47,32 @@ const previewMetrics = [
 ];
 
 function App() {
-  const [view, setView] = useState<View>('overview');
+  const [view, setView] = useState<View>(() => viewForHash(window.location.hash) ?? 'overview');
   const [hasWork, setHasWork] = useState(false);
+
+  useEffect(() => {
+    if (view === 'overview') {
+      document.title = overviewTitle;
+    }
+  }, [view]);
+
+  // Browser Back/Forward across the case boundary. hashchange cannot be cancelled, so a
+  // declined confirm puts the case URL back with replaceState (no extra history entry).
+  useEffect(() => {
+    function followHash(event: HashChangeEvent) {
+      const next = viewForHash(window.location.hash);
+      if (!next || next === view) {
+        return;
+      }
+      if (next === 'overview' && hasWork && !window.confirm(discardWorkMessage)) {
+        window.history.replaceState(null, '', new URL(event.oldURL).hash);
+        return;
+      }
+      setView(next);
+    }
+    window.addEventListener('hashchange', followHash);
+    return () => window.removeEventListener('hashchange', followHash);
+  }, [hasWork, view]);
 
   function confirmDiscard(): boolean {
     return !hasWork || window.confirm(discardWorkMessage);
@@ -53,6 +88,9 @@ function App() {
       return;
     }
     setView('overview');
+    if (parseHash(window.location.hash) !== 'overview') {
+      window.location.hash = '#/';
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
