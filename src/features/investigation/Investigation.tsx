@@ -37,15 +37,14 @@ const decisionOptions: { value: EvidenceDecision; label: string; shortLabel: str
   { value: 'not-established', label: 'Not established', shortLabel: 'More evidence needed' },
 ];
 
+// Empty on purpose: prefilled text would give away the case's conclusions.
 const initialReport: ReportDraft = {
-  title: 'CF-001 — Suspicious sign-in investigation',
-  disposition: 'Suspicious activity — scope remains under investigation',
-  confidence: 'High for recorded audit events; limited for human attribution and data exposure',
+  title: '',
+  disposition: '',
+  confidence: '',
   findings: '',
-  nextSteps:
-    'Preserve identity-provider, SaaS mailbox, and CRM audit records. Obtain the final export-job status, export artifact metadata, download receipts, and network egress telemetry. Verify the user statement through the organisation’s identity process.',
-  limitations:
-    'The supplied case pack does not include factor details, mailbox message-delivery traces, final export completion, download receipts, or network egress telemetry. Missing records do not prove that the activity did not occur.',
+  nextSteps: '',
+  limitations: '',
 };
 
 function formatTimestamp(timestamp: string): string {
@@ -480,11 +479,17 @@ function buildReportMarkdown(
     const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
     const citations = answer?.evidenceIds.join(', ') ?? 'None';
+    const match = !decision
+      ? ''
+      : decision === answer?.expectedDecision
+        ? ' · Matched the answer key'
+        : ' · Differs from the answer key';
     return [
       `### ${claim.id} — ${escapeMarkdown(claim.statement)}`,
-      `- Analyst decision: ${decision ? labelText(decision) : 'Not reviewed'}`,
-      `- Evidence references: ${citations}`,
-      `- Exercise rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
+      `- Your decision: ${decision ? labelText(decision) : 'Not reviewed'}${match}`,
+      `- Answer key (exercise): expected ${answer ? labelText(answer.expectedDecision) : 'Not available'}`,
+      `  - Answer-key evidence: ${citations}`,
+      `  - Answer-key rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
     ].join('\n');
   });
 
@@ -497,10 +502,10 @@ function buildReportMarkdown(
     `- Claim-label score: ${score === null ? 'Not submitted' : `${score}/100 (practice rubric only)`}`,
     '',
     '## Assessment',
-    escapeMarkdown(draft.disposition),
+    escapeMarkdown(draft.disposition || 'Not provided.'),
     '',
     '## Confidence',
-    escapeMarkdown(draft.confidence),
+    escapeMarkdown(draft.confidence || 'Not provided.'),
     '',
     '## Findings and rationale',
     escapeMarkdown(draft.findings || 'Not provided.'),
@@ -541,7 +546,10 @@ function ReportBuilder({
     const filename = `${safeFilename(case001.id)}-analyst-report.md`;
     downloadMarkdown(filename, markdown);
     setDownloadStatus(
-      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.',
+      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.' +
+        (draft.findings.trim()
+          ? ''
+          : ' Note: Findings and rationale is empty, so the report says “Not provided.” You can add findings and download again.'),
     );
   }
 
@@ -568,6 +576,7 @@ function ReportBuilder({
             <span>Report title</span>
             <input
               maxLength={120}
+              placeholder="Name this report"
               value={draft.title}
               onChange={(event) => onChange('title', event.currentTarget.value)}
             />
@@ -578,6 +587,7 @@ function ReportBuilder({
               value={draft.disposition}
               onChange={(event) => onChange('disposition', event.currentTarget.value)}
             >
+              <option value="">Choose an assessment</option>
               <option>Suspicious activity — scope remains under investigation</option>
               <option>Probable unauthorised account activity — impact not established</option>
               <option>
@@ -592,6 +602,7 @@ function ReportBuilder({
               value={draft.confidence}
               onChange={(event) => onChange('confidence', event.currentTarget.value)}
             >
+              <option value="">Choose a confidence statement</option>
               <option>
                 High for recorded audit events; limited for human attribution and data exposure
               </option>
@@ -616,6 +627,7 @@ function ReportBuilder({
               rows={4}
               value={draft.nextSteps}
               onChange={(event) => onChange('nextSteps', event.currentTarget.value)}
+              placeholder="List the actions you would take next and the records you would request."
             />
           </label>
           <label>
@@ -625,6 +637,7 @@ function ReportBuilder({
               rows={4}
               value={draft.limitations}
               onChange={(event) => onChange('limitations', event.currentTarget.value)}
+              placeholder="Note what the supplied evidence cannot establish and which records you did not have."
             />
           </label>
           <div className="report-form-actions">

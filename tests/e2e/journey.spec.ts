@@ -88,7 +88,7 @@ for (const viewport of [
   });
 }
 
-test('explains a partly wrong analysis and exports the learner decisions', async ({ page }) => {
+test('explains a partly wrong analysis and exports it without contradiction', async ({ page }) => {
   await openClaimAudit(page);
   await chooseDecisions(page, wrongDecisions);
   await page.getByRole('button', { name: /Check my analysis/ }).click();
@@ -107,13 +107,43 @@ test('explains a partly wrong analysis and exports the learner decisions', async
   );
 
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  for (const field of [
+    'Report title',
+    'Assessment',
+    'Confidence statement',
+    'Findings and rationale',
+    'Recommended next steps',
+    'Limitations and evidence gaps',
+  ]) {
+    await expect(page.getByLabel(field), `${field} should start empty`).toHaveValue('');
+  }
+
+  const emptyFindingsWarning = page.getByText(/Findings and rationale is empty/);
+  const firstMarkdown = await downloadReport(page);
+  await expect(emptyFindingsWarning).toBeVisible();
+  expect(firstMarkdown).toContain('## Assessment\nNot provided.\n');
+  expect(firstMarkdown).toContain('## Findings and rationale\nNot provided.\n');
+
   await page.getByLabel('Findings and rationale').fill('Learner findings for a partly wrong run.');
   const markdown = await downloadReport(page);
+  await expect(emptyFindingsWarning).toHaveCount(0);
 
   expect(markdown).toContain('- Claim-label score: 60/100 (practice rubric only)');
-  expect(claimBlock(markdown, 'CLM-01')).toContain('Contradicted');
-  expect(claimBlock(markdown, 'CLM-01')).toContain('EVT-1041');
-  expect(claimBlock(markdown, 'CLM-04')).toContain('Supported');
+  expect(markdown).not.toContain('Analyst decision');
+  expect(claimBlock(markdown, 'CLM-01')).toContain(
+    [
+      '- Your decision: Contradicted · Differs from the answer key',
+      '- Answer key (exercise): expected Supported',
+      '  - Answer-key evidence: EVT-1041',
+      '  - Answer-key rationale: EVT-1041 explicitly records',
+    ].join('\n'),
+  );
+  expect(claimBlock(markdown, 'CLM-02')).toContain(
+    '- Your decision: Contradicted · Matched the answer key\n- Answer key (exercise): expected Contradicted',
+  );
+  expect(claimBlock(markdown, 'CLM-04')).toContain(
+    '- Your decision: Supported · Differs from the answer key\n- Answer key (exercise): expected Not established',
+  );
 });
 
 test('exports Markdown that matches the preview and keeps the report structure', async ({
