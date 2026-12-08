@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cases } from '../../cases';
 import * as case001 from '../../cases/case-001';
+import type { EvidenceDecision } from '../../cases/types';
+import { decisionOptions } from '../decisions';
 import { grade } from '../grading/grade';
 import {
   buildReportMarkdown,
@@ -82,3 +85,36 @@ describe('buildReportMarkdown', () => {
     ).toContain('- Claim-label score: 3/7 (practice rubric only)');
   });
 });
+
+// Golden files: any change to exported Markdown must be a reviewed snapshot update.
+describe.each(cases.map((entry) => [entry.id, entry] as const))(
+  '%s exported Markdown',
+  (_id, { casePackage, answerKey }) => {
+    const draft: ReportDraft = {
+      title: 'Golden report',
+      disposition: 'Suspicious activity — scope remains under investigation',
+      confidence: 'Moderate overall; several important evidence gaps remain',
+      findings: 'Learner *findings* cite EVT-1045.\n- not a real list',
+      nextSteps: 'Request later export-job status.',
+      limitations: 'No mail trace was supplied.',
+    };
+    const allCorrect = Object.fromEntries(
+      answerKey.map((answer) => [answer.claimId, answer.expectedDecision]),
+    );
+    const firstAnswer = answerKey[0]!;
+    const wrongDecision: EvidenceDecision = decisionOptions.find(
+      (option) => option.value !== firstAnswer.expectedDecision,
+    )!.value;
+    const patterns = {
+      'all correct': allCorrect,
+      'one wrong': { ...allCorrect, [firstAnswer.claimId]: wrongDecision },
+    };
+
+    it.each(Object.entries(patterns))('matches the golden file for %s', (_pattern, decisions) => {
+      const result = grade(casePackage.claims, answerKey, casePackage.scoring, decisions);
+      expect(
+        buildReportMarkdown(casePackage, answerKey, draft, decisions, result),
+      ).toMatchSnapshot();
+    });
+  },
+);

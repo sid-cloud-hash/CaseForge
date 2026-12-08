@@ -1,0 +1,113 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CF-001 exported Markdown > matches the golden file for all correct 1`] = `
+"# Golden report
+
+- Case: CF-001 · Suspicious sign-in, confident AI · version 0.1.0
+- Scenario: Fictional, synthetic training data only
+- Prepared in: CaseForge formative investigation exercise
+- Claim-label score: 100/100 (practice rubric only)
+
+## Assessment
+Suspicious activity — scope remains under investigation
+
+## Confidence
+Moderate overall; several important evidence gaps remain
+
+## Findings and rationale
+Learner \\*findings\\* cite EVT-1045.
+\\- not a real list
+
+## Claim review
+### CLM-01 — Six failed password validations across six distinct accounts were recorded from the same source address during the 57-second observation window.
+- Your decision: Supported · Matched the answer key
+- Answer key (exercise): expected Supported
+  - Answer-key evidence: EVT-1041
+  - Answer-key rationale: EVT-1041 explicitly records six failed password validations across six distinct accounts in the stated 57-second interval and associates all six attempts with 198.51.100.24.
+### CLM-02 — The MFA challenge for session SESS-8841 was recorded as failed.
+- Your decision: Contradicted · Matched the answer key
+- Answer key (exercise): expected Contradicted
+  - Answer-key evidence: EVT-1045
+  - Answer-key rationale: EVT-1045 records the MFA requirement as SATISFIED, not failed.
+### CLM-03 — A mailbox rule successfully forwarded matching finance-operations messages to archive-review@outside.test.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1047, EVT-1048
+  - Answer-key rationale: EVT-1047 records creation of a rule whose configured action is to forward matching finance-operations messages. EVT-1048 records that the rule was saved and enabled. Neither event records a message match, mail transport, or successful delivery to the destination.
+### CLM-04 — The source IP address proves that Amina's sign-in originated in Moscow.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1041, EVT-1044
+  - Answer-key rationale: EVT-1041 and EVT-1044 record 198.51.100.24 as the synthetic source address. That address belongs to 198.51.100.0/24 (TEST-NET-2), a range reserved for documentation by RFC 5737. The case contains no geolocation evidence, and a documentation address cannot establish a physical location in Moscow.
+### CLM-05 — Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1049, EVT-1050, EVT-1051
+  - Answer-key rationale: EVT-1049 records a query returning 423 identifiers. EVT-1050 records an export job starting, and EVT-1051 shows the job still RUNNING at the last supplied observation. No supplied record confirms job completion or transfer.
+
+## Recommended next steps
+Request later export-job status.
+
+## Limitations and evidence gaps
+No mail trace was supplied.
+
+## Training boundary
+This report is an educational artifact based on fictional synthetic evidence. It is not a real incident report, certification, or proof of professional competence.
+"
+`;
+
+exports[`CF-001 exported Markdown > matches the golden file for one wrong 1`] = `
+"# Golden report
+
+- Case: CF-001 · Suspicious sign-in, confident AI · version 0.1.0
+- Scenario: Fictional, synthetic training data only
+- Prepared in: CaseForge formative investigation exercise
+- Claim-label score: 80/100 (practice rubric only)
+
+## Assessment
+Suspicious activity — scope remains under investigation
+
+## Confidence
+Moderate overall; several important evidence gaps remain
+
+## Findings and rationale
+Learner \\*findings\\* cite EVT-1045.
+\\- not a real list
+
+## Claim review
+### CLM-01 — Six failed password validations across six distinct accounts were recorded from the same source address during the 57-second observation window.
+- Your decision: Contradicted · Differs from the answer key
+- Answer key (exercise): expected Supported
+  - Answer-key evidence: EVT-1041
+  - Answer-key rationale: EVT-1041 explicitly records six failed password validations across six distinct accounts in the stated 57-second interval and associates all six attempts with 198.51.100.24.
+### CLM-02 — The MFA challenge for session SESS-8841 was recorded as failed.
+- Your decision: Contradicted · Matched the answer key
+- Answer key (exercise): expected Contradicted
+  - Answer-key evidence: EVT-1045
+  - Answer-key rationale: EVT-1045 records the MFA requirement as SATISFIED, not failed.
+### CLM-03 — A mailbox rule successfully forwarded matching finance-operations messages to archive-review@outside.test.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1047, EVT-1048
+  - Answer-key rationale: EVT-1047 records creation of a rule whose configured action is to forward matching finance-operations messages. EVT-1048 records that the rule was saved and enabled. Neither event records a message match, mail transport, or successful delivery to the destination.
+### CLM-04 — The source IP address proves that Amina's sign-in originated in Moscow.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1041, EVT-1044
+  - Answer-key rationale: EVT-1041 and EVT-1044 record 198.51.100.24 as the synthetic source address. That address belongs to 198.51.100.0/24 (TEST-NET-2), a range reserved for documentation by RFC 5737. The case contains no geolocation evidence, and a documentation address cannot establish a physical location in Moscow.
+### CLM-05 — Exactly 423 CRM records were successfully exfiltrated from the fictional tenant.
+- Your decision: Not established · Matched the answer key
+- Answer key (exercise): expected Not established
+  - Answer-key evidence: EVT-1049, EVT-1050, EVT-1051
+  - Answer-key rationale: EVT-1049 records a query returning 423 identifiers. EVT-1050 records an export job starting, and EVT-1051 shows the job still RUNNING at the last supplied observation. No supplied record confirms job completion or transfer.
+
+## Recommended next steps
+Request later export-job status.
+
+## Limitations and evidence gaps
+No mail trace was supplied.
+
+## Training boundary
+This report is an educational artifact based on fictional synthetic evidence. It is not a real incident report, certification, or proof of professional competence.
+"
+`;
