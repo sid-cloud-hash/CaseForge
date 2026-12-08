@@ -8,13 +8,6 @@ import type {
 
 export type Decisions = Partial<Record<string, EvidenceDecision>>;
 
-export function maximumScore(
-  claims: readonly TriageClaim[],
-  scoring: Pick<CasePackage['scoring'], 'pointsPerClaim'>,
-): number {
-  return claims.length * scoring.pointsPerClaim;
-}
-
 /** Pure, deterministic exact-label grading. A score is only published for a complete submission. */
 export function grade(
   claims: readonly TriageClaim[],
@@ -53,7 +46,7 @@ export function grade(
     claimCount: claims.length,
     correctCount,
     score: complete ? correctCount * scoring.pointsPerClaim : null,
-    maximumScore: maximumScore(claims, scoring),
+    maximumScore: claims.length * scoring.pointsPerClaim,
     results,
   };
 }

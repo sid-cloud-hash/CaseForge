@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnswerKey, TriageClaim } from '../../cases/types';
-import { grade, maximumScore } from './grade';
+import { grade } from './grade';
 
 const claims: TriageClaim[] = [
   { id: 'CLM-01', statement: 'A', context: 'a' },
@@ -18,7 +18,6 @@ describe('generic grade()', () => {
 
     expect(result.claimCount).toBe(2);
     expect(result.maximumScore).toBe(14);
-    expect(maximumScore(claims, scoring)).toBe(14);
     expect(result.score).toBeNull();
     expect(result.results.map((entry) => entry.correct)).toEqual([null, null]);
   });

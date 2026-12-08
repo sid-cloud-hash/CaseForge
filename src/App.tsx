@@ -214,7 +214,12 @@ function App() {
             </section>
           </>
         ) : (
-          <Investigation onBack={returnHome} onWorkChange={setHasWork} />
+          <Investigation
+            answerKey={defaultCase.answerKey}
+            casePackage={casePackage}
+            onBack={returnHome}
+            onWorkChange={setHasWork}
+          />
         )}
       </main>
 
