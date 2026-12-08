@@ -74,7 +74,7 @@ To format changed files, run `npx prettier --write <paths>`. To start Vitest in 
 
 The desktop shell reuses the same application and bundled frontend; it does not add a backend or transmit learner data. On Windows, install the Microsoft C++ Build Tools and WebView2 runtime, then install Rust with rustup; the repository's `rust-toolchain.toml` pins Rust 1.98.1 and the x64 MSVC target. Use `npm run desktop:dev` for development or `npm run desktop:build` to create the x64 NSIS installer. The build targets Windows only. See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) for the native requirements.
 
-The Windows installer is unsigned and retained as a CI artifact for review; it is not a public release. The installer uses Tauri's WebView2 bootstrapper: installation needs an internet connection if the Microsoft WebView2 runtime is not already present. The installed application bundles its frontend locally, but manual offline-use verification remains outstanding.
+The Windows installer is unsigned and retained as a CI artifact for review (built from `main` only, named with the commit SHA); it is not a public release. The installer uses Tauri's WebView2 bootstrapper: installation needs an internet connection if the Microsoft WebView2 runtime is not already present. The installed application bundles its frontend locally, but manual offline-use verification remains outstanding.
 
 ## Project structure
 
