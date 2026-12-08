@@ -676,7 +676,12 @@ export default function Investigation({ onBack }: InvestigationProps) {
           ? '.report-step-title'
           : '.step-content .step-intro h2';
 
-    document.querySelector<HTMLElement>(selector)?.focus();
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+
+    // 'auto' follows the CSS scroll-behavior, which is instant under prefers-reduced-motion.
+    const stepper = document.querySelector<HTMLElement>('.investigation-stepper');
+    const top = step === 'brief' || !stepper ? 0 : stepper.getBoundingClientRect().top + scrollY;
+    window.scrollTo({ top, behavior: 'auto' });
   }, [step]);
 
   function chooseDecision(claimId: string, decision: EvidenceDecision) {
@@ -885,7 +890,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <div className="step-intro">
             <div>
               <p className="detail-kicker">Step 04 · Feedback</p>
-              <h2>Review the reasoning, not just the score.</h2>
+              <h2 tabIndex={-1}>Review the reasoning, not just the score.</h2>
               <p>
                 Every expected classification is linked to the evidence records that support the
                 answer key.

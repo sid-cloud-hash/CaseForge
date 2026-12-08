@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openClaimAudit } from './helpers';
 
 // Two exact-label misses (CLM-01, CLM-04) out of five claims: 60/100.
@@ -33,6 +33,59 @@ function claimBlock(markdown: string, claimId: string): string {
   expect(start, `${claimId} block should exist`).toBeGreaterThanOrEqual(0);
   const end = markdown.indexOf('\n#', start + 1);
   return markdown.slice(start, end);
+}
+
+async function expectStepStart(page: Page, heading: Locator) {
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('navigation', { name: 'Investigation steps' })).toBeInViewport({
+    ratio: 1,
+  });
+}
+
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 375, height: 812, reducedMotion: 'reduce' as const },
+]) {
+  test(`focuses the step heading and shows the step top after each transition at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ reducedMotion: viewport.reducedMotion ?? 'no-preference' });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Start the free case/ }).click();
+    const caseTitle = page.getByRole('heading', {
+      level: 1,
+      name: 'Suspicious sign-in, confident AI',
+    });
+    await expect(caseTitle).toBeFocused();
+    await expect(caseTitle).toBeInViewport();
+
+    await page.getByRole('button', { name: /Begin evidence review/ }).click();
+    await expectStepStart(page, page.getByRole('heading', { name: 'Explore the evidence pack.' }));
+
+    await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+    await expectStepStart(
+      page,
+      page.getByRole('heading', { name: 'Which statements survive scrutiny?' }),
+    );
+
+    await chooseDecisions(page, wrongDecisions);
+    await page.getByRole('button', { name: /Check my analysis/ }).click();
+    const feedbackHeading = page.getByRole('heading', {
+      name: 'Review the reasoning, not just the score.',
+    });
+    await expectStepStart(page, feedbackHeading);
+
+    await page.getByRole('button', { name: /Build your analyst report/ }).click();
+    await expectStepStart(page, page.getByRole('heading', { name: 'Build your analyst report.' }));
+
+    await page.getByRole('button', { name: /Back to feedback/ }).click();
+    await expectStepStart(page, feedbackHeading);
+
+    await page.getByRole('button', { name: /EVT-1045/ }).click();
+    await expectStepStart(page, page.getByRole('heading', { name: 'Explore the evidence pack.' }));
+  });
 }
 
 test('explains a partly wrong analysis and exports the learner decisions', async ({ page }) => {
