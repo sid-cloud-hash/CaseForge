@@ -6,6 +6,10 @@
 **Current checkpoint:** Phases 1–6 (Issues #2–#5 and #12) are merged. Issue #13 is the active continuous-quality evaluation and improvement task.
 **Rule:** One implementation issue, one active feature branch/worktree, and one pull request at a time.
 
+## Source of truth
+
+The repository is authoritative for product requirements, accepted architecture, MVP scope, the implementation plan and roadmap, synthetic case content and its answer key, quality standards, and the issue, branch, PR, CI and release history. Agents read `AGENTS.md`, `.github/copilot-instructions.md`, `docs/ARCHITECTURE.md`, `docs/ARCHITECTURE_DECISIONS.md`, `docs/MVP_SCOPE.md`, `docs/ROADMAP.md` and `docs/QUALITY_GATES.md` before planning. Do not rely on an agent chat transcript as the only record of a material decision; record it in these files or the relevant issue or PR.
+
 ## Roles
 
 ### Product owner
@@ -36,7 +40,7 @@
 2. **Plan:** Copilot reads the latest `main`, `AGENTS.md`, `.github/copilot-instructions.md`, and relevant `docs/`. For multi-file work, it produces a plan before editing.
 3. **Implement:** Copilot creates a fresh local worktree/branch from the latest `main` and changes only what the issue requires.
 4. **Self-test:** Copilot runs actual formatting, lint, typecheck, unit/component, E2E (where relevant), and build scripts. It records outputs rather than merely claiming success.
-5. **PR handoff:** Copilot opens/updates one PR and reports changed files, dependencies, tests, screenshots/preview if useful, and known limitations. It does not merge.
+5. **PR handoff:** Copilot opens/updates one PR and reports purpose, changed files, dependencies, implementation decisions, commands executed with actual results, CI status, manual checks performed and not performed, screenshots/preview if useful, and known limitations. It does not merge.
 6. **Independent review:** ChatGPT fetches PR metadata, full changed-file list and patches/diff, discussion, workflow runs and job steps. Review is based on the actual diff, not only a summary.
 7. **Findings:** Classify issues as:
    - **Blocker:** security/privacy defect, incorrect answer key, broken core path, failing CI/build, data-loss risk, scope violation, or material architecture defect.
@@ -89,6 +93,18 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 - Manual checks are recorded where automation is insufficient.
 - Runtime/action/dependency warnings are assessed rather than ignored.
 
+## Stop conditions
+
+Stop and escalate to the product owner if a task would:
+
+- expand the approved product scope materially;
+- require paid services, a payment method, or additional spending;
+- add authentication, analytics, tracking, live AI, user-data storage, or third-party data transfers;
+- expose real personal data, credentials, customer logs, or other secrets;
+- claim professional validation or certification without qualified review;
+- make production public or change production data;
+- require a manual user action that the agent cannot perform through connected tools.
+
 ## Copilot Free quota discipline
 
 - Spend credits on valuable, measurable work, not artificial code generation.
@@ -101,14 +117,14 @@ Do not review only a screenshot or verbal report when the real PR diff and CI ev
 
 ## Current issue queue
 
-| Order       | Issue | Deliverable                                                     | Dependency                         |
-| ----------- | ----- | --------------------------------------------------------------- | ---------------------------------- |
-| Complete    | #2    | React/Vite/TypeScript foundation and CI                         | Architecture                       |
-| Complete    | #3    | Synthetic Case 001 model, content, answer key, integrity tests  | #2 merged                          |
-| Complete    | #4    | Evidence explorer, claim audit, local feedback, report export   | #2 and #3 reviewed                 |
-| Complete    | #5    | Technical, accessibility, security, content, and usability QA   | #4 reviewed and merged             |
-| Complete    | #12   | Windows x64 Tauri application and NSIS installer artifact       | #11 reviewed and merged            |
-| In progress | #13   | Continuous CaseForge quality improvement and evaluation system  | #12 completed; owner review remains |
+| Order       | Issue | Deliverable                                                    | Dependency                          |
+| ----------- | ----- | -------------------------------------------------------------- | ----------------------------------- |
+| Complete    | #2    | React/Vite/TypeScript foundation and CI                        | Architecture                        |
+| Complete    | #3    | Synthetic Case 001 model, content, answer key, integrity tests | #2 merged                           |
+| Complete    | #4    | Evidence explorer, claim audit, local feedback, report export  | #2 and #3 reviewed                  |
+| Complete    | #5    | Technical, accessibility, security, content, and usability QA  | #4 reviewed and merged              |
+| Complete    | #12   | Windows x64 Tauri application and NSIS installer artifact      | #11 reviewed and merged             |
+| In progress | #13   | Continuous CaseForge quality improvement and evaluation system | #12 completed; owner review remains |
 
 Practitioner review remains necessary before commercial release. Issue #13 was originally gated on the Issue #12 desktop build and artifact; PR #14 has now merged and the prerequisite is complete.
 

@@ -1,10 +1,10 @@
 # CaseForge
 
-**Evidence-first SOC investigation practice.**
+**Calibrate your judgement against AI triage: accept what the evidence supports, challenge what it doesn't.**
 
-CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
+CaseForge is an evidence-first SOC investigation practice exercise. You read a simulated AI triage summary, check each of its claims against synthetic incident evidence, and decide whether the evidence supports it, contradicts it, or leaves it not established. Feedback explains each expected decision with exact evidence IDs, and you write and export an investigation report locally.
 
-> **Current status:** One synthetic, formative Case 001 investigation is implemented, including evidence review, claim feedback, and local Markdown report export. The case is still a draft pending independent SOC practitioner review.
+> **Current status:** One synthetic, formative case (CF-001) is implemented. Its AI triage text is prewritten and simulated; no live AI model writes, grades, or reviews anything. The case and its answer key are a draft pending independent SOC practitioner review. CaseForge does not award certification or demonstrate job readiness.
 
 ## Approved product direction
 

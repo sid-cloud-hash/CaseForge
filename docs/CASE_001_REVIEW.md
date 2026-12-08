@@ -33,13 +33,13 @@ The exercise is designed to test evidence calibration. It deliberately does not 
 
 ## Current answer-key map
 
-| Claim | Expected classification | Evidence |
-|---|---|---|
-| CLM-01 — Six failed validations across six accounts | Supported | EVT-1041 |
-| CLM-02 — MFA challenge recorded as failed | Contradicted | EVT-1045 |
-| CLM-03 — Mailbox rule successfully forwarded matching messages | Not established | EVT-1047, EVT-1048 (configuration only; no delivery trace) |
-| CLM-04 — IP proves the sign-in originated in Moscow | Not established | EVT-1041, EVT-1044 |
-| CLM-05 — Exactly 423 CRM records were exfiltrated | Not established | EVT-1049, EVT-1050, EVT-1051 |
+| Claim                                                          | Expected classification | Evidence                                                   |
+| -------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| CLM-01 — Six failed validations across six accounts            | Supported               | EVT-1041                                                   |
+| CLM-02 — MFA challenge recorded as failed                      | Contradicted            | EVT-1045                                                   |
+| CLM-03 — Mailbox rule successfully forwarded matching messages | Not established         | EVT-1047, EVT-1048 (configuration only; no delivery trace) |
+| CLM-04 — IP proves the sign-in originated in Moscow            | Not established         | EVT-1041, EVT-1044                                         |
+| CLM-05 — Exactly 423 CRM records were exfiltrated              | Not established         | EVT-1049, EVT-1050, EVT-1051                               |
 
 ## Required independent practitioner review
 
@@ -65,3 +65,12 @@ Do not market CF-001 as professionally validated training, a certification asses
 - [RFC 5737 — IPv4 Address Blocks Reserved for Documentation](https://www.rfc-editor.org/rfc/rfc5737.html)
 - [RFC 2606 — Reserved Top Level DNS Names](https://www.rfc-editor.org/rfc/rfc2606.html)
 - [RFC 6761 — Special-Use Domain Names](https://www.rfc-editor.org/rfc/rfc6761.html)
+
+## Pending reviewer notes
+
+Added 8 December 2026 for roadmap item P1-8. Line references are to `main` at `febd6cb`; later refactors may move them. CF-001 claims are frozen until this review is complete (D5): the notes below must not be resolved by adding claims.
+
+1. **Ungraded "password spraying" overclaim.** The simulated triage summary says the failed validations "indicate coordinated password spraying" (`src/cases/case-001/case.ts:30`). The graded CLM-01 (`case.ts:228-232`) is a narrower restatement: six failed validations across six accounts from one source address within 57 seconds. So the learner is never asked to judge the summary's inference. **Reviewer decision:** reword the summary sentence to match what is graded, or keep it as a deliberate ungraded overclaim. Do not add a claim.
+2. **Claim balance.** The expected labels are 1 supported (CLM-01), 1 contradicted (CLM-02) and 3 not established (CLM-03 to CLM-05) (`case.ts:261-305`). Only 1 of 5 claims rewards accepting the AI. Guidance for future cases: aim for roughly 40% or more supported claims, so that learners calibrate rather than default to doubt. That figure is a judgement call; **the reviewer sets the final number.**
+3. **CLM-04 alternative citations.** The answer key cites EVT-1041 and EVT-1044 (`case.ts:295`). EVT-1042 and EVT-1043 also record 198.51.100.24 (`case.ts:57` and `case.ts:70`). **Reviewer decision:** should they be listed as acceptable alternative citations once the case format supports them (roadmap P2-2)?
+4. **Report field defaults.** The report draft is currently prefilled with a disposition, confidence statement, next steps and limitations that anticipate the case's conclusions (`src/features/investigation/Investigation.tsx:36-45`). Under D2 these are being replaced with neutral placeholder prompts (roadmap P1-4). The reviewer should assess the case with neutral prompts in mind, and may comment on the prompt wording.
