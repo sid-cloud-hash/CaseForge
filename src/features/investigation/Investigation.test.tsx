@@ -74,6 +74,31 @@ describe('Case 001 investigation workflow', () => {
     expect(
       screen.getByText(/eventual outcome after the supplied observation window/i),
     ).toBeInTheDocument();
+    const announcement = screen.getByText(/^Showing EVT-1051, /);
+    expect(announcement).toHaveAttribute('aria-live', 'polite');
+    expect(document.querySelector('.evidence-detail')).not.toHaveAttribute('aria-live');
+  });
+
+  it('asks for resubmission after decisions change following feedback', async () => {
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(screen.queryByText(/Decisions changed/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+
+    const stepper = screen.getByRole('navigation', { name: 'Investigation steps' });
+    await user.click(within(stepper).getByRole('button', { name: /Claim audit$/ }));
+    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('button', { name: /^Contradicted/ }));
+
+    expect(
+      screen.getByText('Decisions changed — resubmit to refresh feedback.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText(/You matched 4 of 5/)).toBeInTheDocument();
   });
 
   it('requires all five claims to be classified before revealing feedback', async () => {

@@ -119,11 +119,7 @@ function downloadMarkdown(filename: string, markdown: string): void {
 
 function EvidenceDetail({ record }: { record: EvidenceRecord }) {
   return (
-    <article
-      aria-live="polite"
-      aria-labelledby="selected-evidence-title"
-      className="evidence-detail"
-    >
+    <article aria-labelledby="selected-evidence-title" className="evidence-detail">
       <div className="detail-heading">
         <div>
           <p className="detail-kicker">Selected evidence</p>
@@ -175,6 +171,7 @@ function EvidenceExplorer({
 }) {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
+  const selectedRecord = case001.evidence.find((record) => record.id === selectedId);
 
   const sourceNames = useMemo(
     () => [...new Set(case001.evidence.map((record) => record.sourceSystem))],
@@ -274,8 +271,11 @@ function EvidenceExplorer({
       </section>
 
       <div className="evidence-detail-column">
-        {case001.evidence.find((record) => record.id === selectedId) ? (
-          <EvidenceDetail record={case001.evidence.find((record) => record.id === selectedId)!} />
+        <p aria-live="polite" className="visually-hidden">
+          {selectedRecord ? `Showing ${selectedRecord.id}, ${selectedRecord.eventType}` : ''}
+        </p>
+        {selectedRecord ? (
+          <EvidenceDetail record={selectedRecord} />
         ) : (
           <div className="empty-detail">
             Select a record to inspect its source, action, outcome, and limitations.
@@ -929,7 +929,9 @@ export default function Investigation({ onBack, onWorkChange }: InvestigationPro
           </div>
           <p aria-live="polite" className="step-hint">
             {answeredCount === case001.claims.length
-              ? 'All claims have a decision. You can submit your analysis.'
+              ? furthestIndex >= steps.findIndex((item) => item.id === 'results') && !isSubmitted
+                ? 'Decisions changed — resubmit to refresh feedback.'
+                : 'All claims have a decision. You can submit your analysis.'
               : `${case001.claims.length - answeredCount} more ${case001.claims.length - answeredCount === 1 ? 'decision' : 'decisions'} required before feedback is shown.`}
           </p>
         </div>
