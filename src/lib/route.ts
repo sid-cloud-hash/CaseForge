@@ -10,7 +10,12 @@ export function parseHash(hash: string): Route | undefined {
   if (!match) {
     return undefined;
   }
-  return { caseId: decodeURIComponent(match[1]!), step: match[2] ?? 'brief' };
+  try {
+    return { caseId: decodeURIComponent(match[1]!), step: match[2] ?? 'brief' };
+  } catch {
+    // The hash is user-controlled; a malformed escape like %E0 must not crash the app.
+    return undefined;
+  }
 }
 
 export function stepHash(caseId: string, step: string): string {

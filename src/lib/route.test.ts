@@ -10,6 +10,7 @@ describe('hash routes', () => {
     expect(parseHash('#method')).toBeUndefined();
     expect(parseHash('#main-content')).toBeUndefined();
     expect(parseHash('#/cases/CF-001/claims?answer=supported')).toBeUndefined();
+    expect(parseHash('#/cases/%E0/evidence')).toBeUndefined();
   });
 
   it('round-trips a step hash', () => {
