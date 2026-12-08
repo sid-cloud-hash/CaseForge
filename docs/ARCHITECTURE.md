@@ -8,6 +8,7 @@
 Build a **React + Vite + TypeScript** single-page application and deploy it as a static site through **Cloudflare Pages Git integration**.
 
 For the MVP:
+
 - No Supabase, database, backend API, Worker, authentication, analytics, payment integration, live AI, or learner-data persistence.
 - Include the first case's evidence, claim definitions, expected labels, rationale, and deterministic score logic in the versioned client application.
 - Grade locally in the browser and explain this transparently. The free case is formative learning, not a secure examination.
@@ -18,7 +19,7 @@ For the MVP:
 
 Copilot's proposal placed answer labels and feedback in a public server-side grader, with no authentication or learner identity.
 
-That creates the appearance of a protected answer key without meaningful protection. A public endpoint that returns feedback can be queried repeatedly. For four claims with three possible labels each, the full label space is only 3^4 = 81 combinations. A motivated visitor can enumerate the answer key; IP rate limits add friction but do not create answer-key confidentiality.
+That creates the appearance of a protected answer key without meaningful protection. A public endpoint that returns feedback can be queried repeatedly. For five claims with three possible labels each, the full label space is only 3^5 = 243 combinations. A motivated visitor can enumerate the answer key; IP rate limits add friction but do not create answer-key confidentiality.
 
 For a single free formative case, the Worker adds another deployment target, request validation, CORS, error handling, operational monitoring, and privacy considerations without delivering a credible security boundary.
 
@@ -41,7 +42,7 @@ Avoid adding a client router until the MVP has multiple genuine routes. Avoid gl
 
 ## 4. Suggested project structure
 
-~~~text
+```text
 .
 ├── .github/
 │   ├── workflows/ci.yml
@@ -81,7 +82,7 @@ Avoid adding a client router until the MVP has multiple genuine routes. Avoid gl
 ├── tsconfig*.json
 ├── vite.config.ts
 └── README.md
-~~~
+```
 
 This is a guide, not a requirement to create every folder before it is used. Keep components cohesive and do not build abstraction for hypothetical future cases.
 
@@ -90,6 +91,7 @@ This is a guide, not a requirement to create every folder before it is used. Kee
 Represent cases as versioned typed data, separate from UI components.
 
 A case package should define:
+
 - case ID, semantic version, title, difficulty, duration, learning objectives, fictional context, synthetic-data notice, provenance, limitations;
 - evidence records with stable ID, UTC ISO-8601 timestamp, source, event type, actor/target, outcome, concise details, and explicit limitations;
 - triage claims that each express one adjudicable proposition;
@@ -101,6 +103,7 @@ Validate at runtime at import/test boundaries using a small schema validator onl
 ## 6. Learning experience
 
 Required journey:
+
 1. Overview and synthetic-data disclosure.
 2. Case context, learning objectives, and task instructions.
 3. Searchable/filterable evidence explorer with record details and stable evidence IDs.
@@ -115,7 +118,9 @@ The report should not imply that a practice score validates real analyst compete
 ## 7. Hosting, CI, and release
 
 ### Hosting
+
 Use Cloudflare Pages with GitHub integration:
+
 - private GitHub repository is supported;
 - configure build command `npm run build`;
 - configure output directory `dist`;
@@ -126,7 +131,9 @@ Use Cloudflare Pages with GitHub integration:
 This is a static-only deployment. Do not add a Pages Function/Worker in MVP.
 
 ### Continuous integration
+
 Use GitHub Actions on pull requests and pushes to main:
+
 - install dependencies with `npm ci`;
 - format check;
 - lint;
@@ -138,6 +145,7 @@ Use GitHub Actions on pull requests and pushes to main:
 Do not create a second CI deployment path; Cloudflare handles Pages deployment. Avoid secrets in CI unless a future test genuinely requires them. GitHub Free currently lists 2,000 Actions minutes/month for private repositories; keep jobs efficient and monitor usage.
 
 ### Release rules
+
 - Feature branches and pull requests only; no direct app commits to main.
 - Require a clean CI result and human review before merge.
 - Preview deployment is for review; production deploy follows approved merge to main.
@@ -157,6 +165,7 @@ Do not create a second CI deployment path; Cloudflare handles Pages deployment. 
 ## 9. Performance and device constraints
 
 Keep the build lightweight:
+
 - avoid heavy component libraries and unnecessary state packages;
 - avoid Docker, local databases, and multiple services;
 - prefer short local commands and one development server;
@@ -166,6 +175,7 @@ Keep the build lightweight:
 ## 10. Out of scope and future architecture triggers
 
 Do not build now:
+
 - authentication or learner profiles;
 - cloud save/progress sync;
 - payments/subscriptions/licence enforcement;
@@ -179,6 +189,7 @@ Revisit architecture only when validated requirements justify these features. Au
 ## 11. Acceptance
 
 The architecture is considered implemented only when:
+
 - a clean install works from the lockfile;
 - format/lint/type-check/tests/build pass;
 - the first investigation is operable on desktop and mobile;
