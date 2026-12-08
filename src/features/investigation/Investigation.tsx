@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AnswerKey, CasePackage, EvidenceDecision } from '../../cases/types';
+import type { Citations } from '../../lib/decisions';
 import { grade, type Decisions } from '../../lib/grading/grade';
 import type { ReportDraft } from '../../lib/report/report';
 import ClaimReview from './ClaimReview';
@@ -18,7 +19,7 @@ interface InvestigationProps {
 }
 
 export const discardWorkMessage =
-  'Discard this practice attempt? Your decisions and report notes are not saved anywhere and will be lost.';
+  'Discard this practice attempt? Your decisions, evidence citations and report notes are not saved anywhere and will be lost.';
 
 const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'brief', number: '01', label: 'Brief' },
@@ -47,6 +48,7 @@ export default function Investigation({
   const [step, setStep] = useState<StepId>('brief');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState(casePackage.evidence[0]?.id ?? '');
   const [decisions, setDecisions] = useState<Decisions>({});
+  const [citations, setCitations] = useState<Citations>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
 
@@ -62,7 +64,10 @@ export default function Investigation({
     () => grade(casePackage.claims, answerKey, casePackage.scoring, decisions),
     [casePackage, answerKey, decisions],
   );
-  const hasWork = answeredCount > 0 || reportDraft !== initialReport;
+  const hasWork =
+    answeredCount > 0 ||
+    Object.values(citations).some((cited) => cited?.length) ||
+    reportDraft !== initialReport;
 
   useEffect(() => {
     onWorkChange?.(hasWork);
@@ -103,6 +108,21 @@ export default function Investigation({
     setIsSubmitted(false);
   }
 
+  // Citations are feedback-only, so changing them does not invalidate a submission.
+  function toggleCitation(claimId: string, evidenceId: string) {
+    setCitations((current) => {
+      const cited = current[claimId] ?? [];
+      const next = cited.includes(evidenceId)
+        ? cited.filter((id) => id !== evidenceId)
+        : [...cited, evidenceId];
+      // Keep evidence-pack order so feedback and export read consistently.
+      const ordered = casePackage.evidence
+        .map((record) => record.id)
+        .filter((id) => next.includes(id));
+      return { ...current, [claimId]: ordered };
+    });
+  }
+
   function resetCase() {
     if (hasWork && !window.confirm(discardWorkMessage)) {
       return;
@@ -110,6 +130,7 @@ export default function Investigation({
     setStep('brief');
     setFurthestIndex(0);
     setDecisions({});
+    setCitations({});
     setIsSubmitted(false);
     setSelectedEvidenceId(casePackage.evidence[0]?.id ?? '');
     setReportDraft(initialReport);
@@ -290,9 +311,12 @@ export default function Investigation({
             </span>
           </div>
           <ClaimReview
+            citations={citations}
             claims={casePackage.claims}
             decisions={decisions}
+            evidence={casePackage.evidence}
             onDecision={chooseDecision}
+            onToggleCitation={toggleCitation}
             triageText={casePackage.triageSummary.text}
           />
           <div className="step-footer">
@@ -334,6 +358,7 @@ export default function Investigation({
           </div>
           <ResultsView
             answerKey={answerKey}
+            citations={citations}
             claims={casePackage.claims}
             decisions={decisions}
             result={result}
@@ -353,6 +378,7 @@ export default function Investigation({
           <ReportBuilder
             answerKey={answerKey}
             casePackage={casePackage}
+            citations={citations}
             decisions={decisions}
             result={result}
             draft={reportDraft}

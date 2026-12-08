@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { EvidenceRecord } from '../../cases/types';
 
 function formatTimestamp(timestamp: string): string {
@@ -59,10 +59,13 @@ export default function EvidenceExplorer({
   evidence,
   selectedId,
   onSelect,
+  recordAction,
 }: {
   evidence: EvidenceRecord[];
   selectedId: string;
   onSelect: (record: EvidenceRecord) => void;
+  /** Optional control rendered after each record row, e.g. a citation checkbox. */
+  recordAction?: (record: EvidenceRecord) => ReactNode;
 }) {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -141,21 +144,23 @@ export default function EvidenceExplorer({
 
         <div className="evidence-list">
           {visibleRecords.map((record) => (
-            <button
-              aria-current={selectedId === record.id ? 'true' : undefined}
-              className={selectedId === record.id ? 'evidence-row is-selected' : 'evidence-row'}
-              key={record.id}
-              onClick={() => onSelect(record)}
-              type="button"
-            >
-              <span className="evidence-row-meta">
-                <span className="evidence-id">{record.id}</span>
-                <span>{new Date(record.timestampUtc).toISOString().slice(11, 19)} UTC</span>
-              </span>
-              <span className="evidence-row-title">{record.eventType}</span>
-              <span className="evidence-row-source">{record.sourceSystem}</span>
-              <span className="outcome-chip">{record.outcome}</span>
-            </button>
+            <Fragment key={record.id}>
+              <button
+                aria-current={selectedId === record.id ? 'true' : undefined}
+                className={selectedId === record.id ? 'evidence-row is-selected' : 'evidence-row'}
+                onClick={() => onSelect(record)}
+                type="button"
+              >
+                <span className="evidence-row-meta">
+                  <span className="evidence-id">{record.id}</span>
+                  <span>{new Date(record.timestampUtc).toISOString().slice(11, 19)} UTC</span>
+                </span>
+                <span className="evidence-row-title">{record.eventType}</span>
+                <span className="evidence-row-source">{record.sourceSystem}</span>
+                <span className="outcome-chip">{record.outcome}</span>
+              </button>
+              {recordAction?.(record)}
+            </Fragment>
           ))}
           {visibleRecords.length === 0 && (
             <p className="empty-state">

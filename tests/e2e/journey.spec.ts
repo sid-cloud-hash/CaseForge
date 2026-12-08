@@ -126,16 +126,17 @@ test('explains a partly wrong analysis and exports it without contradiction', as
   expect(claimBlock(markdown, 'CLM-01')).toContain(
     [
       '- Your decision: Contradicted · Differs from the answer key',
+      '  - Your evidence: None cited',
       '- Answer key (exercise): expected Supported',
       '  - Answer-key evidence: EVT-1041',
       '  - Answer-key rationale: EVT-1041 explicitly records',
     ].join('\n'),
   );
   expect(claimBlock(markdown, 'CLM-02')).toContain(
-    '- Your decision: Contradicted · Matched the answer key\n- Answer key (exercise): expected Contradicted',
+    '- Your decision: Contradicted · Matched the answer key\n  - Your evidence: None cited\n- Answer key (exercise): expected Contradicted',
   );
   expect(claimBlock(markdown, 'CLM-04')).toContain(
-    '- Your decision: Supported · Differs from the answer key\n- Answer key (exercise): expected Not established',
+    '- Your decision: Supported · Differs from the answer key\n  - Your evidence: None cited\n- Answer key (exercise): expected Not established',
   );
 });
 

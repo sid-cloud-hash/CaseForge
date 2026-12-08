@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as case001 from '../../cases/case-001';
 import Investigation from './Investigation';
 
@@ -20,6 +20,17 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
     await user.click(within(group).getByRole('radio', { name: new RegExp(`^${label}`) }));
   }
 }
+
+// jsdom has no modal dialog support; the browser behaviour is covered in E2E.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 describe('Case 001 investigation workflow', () => {
   it('shows the synthetic case brief and its learning objectives', () => {
@@ -248,6 +259,64 @@ describe('Case 001 investigation workflow', () => {
     const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
     expect(preview).toContain('safetext https://example.test/a');
     expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
+  });
+});
+
+describe('Learner evidence citations', () => {
+  it('cites evidence in a drawer, returns focus, and shows unscored feedback', async () => {
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    const trigger = screen.getByRole('button', { name: 'View evidence for CLM-01' });
+    await user.click(trigger);
+
+    const drawer = screen.getByRole('dialog', { name: 'Evidence for CLM-01' });
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1045' }));
+    await user.click(within(drawer).getByRole('checkbox', { name: 'Cite for CLM-01: EVT-1041' }));
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+    await user.click(within(drawer).getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(screen.getByText('Your evidence: EVT-1041, EVT-1045')).toBeInTheDocument();
+
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    expect(screen.getByText('100')).toBeInTheDocument();
+    const card = screen.getByText('CLM-01').closest('article')!;
+    expect(card).toHaveTextContent('You cited: EVT-1041, EVT-1045');
+    expect(card).toHaveTextContent('You also cited: EVT-1045.');
+    expect(card).not.toHaveTextContent(/wrong/i);
+    expect(screen.getAllByText('You cited:')).toHaveLength(5);
+    expect(screen.getAllByText('None cited')).toHaveLength(4);
+
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(
+      'Your evidence: EVT-1041, EVT-1045',
+    );
+  });
+
+  it('asks before discarding citations and clears them on reset', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<Investigation {...case001} onBack={() => undefined} />);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await user.click(screen.getByRole('button', { name: 'View evidence for CLM-02' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Cite for CLM-02: EVT-1047' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Try the case again/ }));
+    expect(confirm).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    expect(screen.getAllByText('No evidence cited')).toHaveLength(5);
   });
 });
 

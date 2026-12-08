@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { AnswerKey, CasePackage, GradingResult } from '../../cases/types';
+import type { Citations } from '../../lib/decisions';
 import type { Decisions } from '../../lib/grading/grade';
 import {
   buildReportMarkdown,
@@ -15,6 +16,7 @@ export default function ReportBuilder({
   draft,
   onChange,
   decisions,
+  citations,
   onBack,
   onRestart,
 }: {
@@ -24,10 +26,11 @@ export default function ReportBuilder({
   draft: ReportDraft;
   onChange: (field: keyof ReportDraft, value: string) => void;
   decisions: Decisions;
+  citations: Citations;
   onBack: () => void;
   onRestart: () => void;
 }) {
-  const markdown = buildReportMarkdown(casePackage, answerKey, draft, decisions, result);
+  const markdown = buildReportMarkdown(casePackage, answerKey, draft, decisions, result, citations);
   const [downloadStatus, setDownloadStatus] = useState('');
 
   function handleDownload() {

@@ -1,18 +1,34 @@
-import type { EvidenceDecision, TriageClaim } from '../../cases/types';
-import { decisionOptions } from '../../lib/decisions';
+import { useRef, useState } from 'react';
+import type { EvidenceDecision, EvidenceRecord, TriageClaim } from '../../cases/types';
+import { decisionOptions, type Citations } from '../../lib/decisions';
 import type { Decisions } from '../../lib/grading/grade';
+import EvidenceDrawer from './EvidenceDrawer';
 
 export default function ClaimReview({
   claims,
+  evidence,
   triageText,
   decisions,
+  citations,
   onDecision,
+  onToggleCitation,
 }: {
   claims: TriageClaim[];
+  evidence: EvidenceRecord[];
   triageText: string;
   decisions: Decisions;
+  citations: Citations;
   onDecision: (claimId: string, decision: EvidenceDecision) => void;
+  onToggleCitation: (claimId: string, evidenceId: string) => void;
 }) {
+  const [drawerClaim, setDrawerClaim] = useState<TriageClaim | null>(null);
+  const drawerTrigger = useRef<HTMLButtonElement | null>(null);
+
+  function closeDrawer() {
+    setDrawerClaim(null);
+    drawerTrigger.current?.focus();
+  }
+
   return (
     <div className="claim-review">
       <aside className="simulated-triage">
@@ -78,9 +94,38 @@ export default function ClaimReview({
                 </label>
               ))}
             </div>
+            <div className="claim-evidence-row">
+              <button
+                aria-haspopup="dialog"
+                aria-label={`View evidence for ${claim.id}`}
+                className="button-secondary"
+                onClick={(event) => {
+                  drawerTrigger.current = event.currentTarget;
+                  setDrawerClaim(claim);
+                }}
+                type="button"
+              >
+                View evidence
+              </button>
+              <span className="claim-citation-summary">
+                {citations[claim.id]?.length
+                  ? `Your evidence: ${citations[claim.id]!.join(', ')}`
+                  : 'No evidence cited'}
+              </span>
+            </div>
           </fieldset>
         ))}
       </div>
+
+      {drawerClaim && (
+        <EvidenceDrawer
+          cited={citations[drawerClaim.id] ?? []}
+          claim={drawerClaim}
+          evidence={evidence}
+          onClose={closeDrawer}
+          onToggleCitation={(evidenceId) => onToggleCitation(drawerClaim.id, evidenceId)}
+        />
+      )}
     </div>
   );
 }

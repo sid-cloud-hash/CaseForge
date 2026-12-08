@@ -1,5 +1,5 @@
 import type { AnswerKey, CasePackage, GradingResult } from '../../cases/types';
-import { labelText } from '../decisions';
+import { labelText, type Citations } from '../decisions';
 import type { Decisions } from '../grading/grade';
 
 export interface ReportDraft {
@@ -76,11 +76,13 @@ export function buildReportMarkdown(
   draft: ReportDraft,
   decisions: Decisions,
   result: Pick<GradingResult, 'score' | 'maximumScore'>,
+  citations: Citations = {},
 ): string {
   const claimLines = casePackage.claims.map((claim) => {
     const answer = answerKey.find((entry) => entry.claimId === claim.id);
     const decision = decisions[claim.id];
-    const citations = answer?.evidenceIds.join(', ') ?? 'None';
+    const keyEvidence = answer?.evidenceIds.join(', ') ?? 'None';
+    const learnerEvidence = citations[claim.id]?.join(', ');
     const match = !decision
       ? ''
       : decision === answer?.expectedDecision
@@ -89,8 +91,9 @@ export function buildReportMarkdown(
     return [
       `### ${claim.id} — ${escapeMarkdown(claim.statement)}`,
       `- Your decision: ${decision ? labelText(decision) : 'Not reviewed'}${match}`,
+      `  - Your evidence: ${learnerEvidence ? escapeMarkdown(learnerEvidence) : 'None cited'}`,
       `- Answer key (exercise): expected ${answer ? labelText(answer.expectedDecision) : 'Not available'}`,
-      `  - Answer-key evidence: ${citations}`,
+      `  - Answer-key evidence: ${keyEvidence}`,
       `  - Answer-key rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
     ].join('\n');
   });

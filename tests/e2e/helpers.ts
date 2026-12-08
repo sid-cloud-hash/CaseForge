@@ -65,3 +65,11 @@ export async function openReportEditor(page: Page) {
   await page.getByRole('button', { name: /Build your analyst report/ }).click();
   await expect(page.getByLabel('Findings and rationale')).toBeVisible();
 }
+
+export async function openEvidenceDrawer(page: Page, claimId: string) {
+  const trigger = page.getByRole('button', { name: `View evidence for ${claimId}` });
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: `Evidence for ${claimId}` });
+  await expect(drawer).toBeVisible();
+  return { trigger, drawer };
+}

@@ -110,11 +110,33 @@ describe.each(cases.map((entry) => [entry.id, entry] as const))(
       'one wrong': { ...allCorrect, [firstAnswer.claimId]: wrongDecision },
     };
 
+    // Learner citations: the key's first record plus one record outside it for the first claim.
+    const extraEvidenceId = casePackage.evidence.find(
+      (record) => !firstAnswer.evidenceIds.includes(record.id),
+    )!.id;
+    const citations = { [firstAnswer.claimId]: [firstAnswer.evidenceIds[0]!, extraEvidenceId] };
+
     it.each(Object.entries(patterns))('matches the golden file for %s', (_pattern, decisions) => {
       const result = grade(casePackage.claims, answerKey, casePackage.scoring, decisions);
       expect(
         buildReportMarkdown(casePackage, answerKey, draft, decisions, result),
       ).toMatchSnapshot();
+    });
+
+    it('matches the golden file with learner citations', () => {
+      const result = grade(casePackage.claims, answerKey, casePackage.scoring, allCorrect);
+      const markdown = buildReportMarkdown(
+        casePackage,
+        answerKey,
+        draft,
+        allCorrect,
+        result,
+        citations,
+      );
+      expect(markdown).toContain(
+        `  - Your evidence: ${citations[firstAnswer.claimId]!.join(', ')}`,
+      );
+      expect(markdown).toMatchSnapshot();
     });
   },
 );
