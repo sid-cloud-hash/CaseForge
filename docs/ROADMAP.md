@@ -6,6 +6,20 @@
 
 ---
 
+## Progress
+
+As of 2026-12-08, on the integration branch (head `52e4b9e`). None of this is on `main` yet (`main` is still `febd6cb`); each item still needs a reviewed pull request.
+
+- **Phase 0:** P0-1 and P0-3 to P0-9 are implemented and merged on the integration branch.
+- **P0-2 is partly blocked.** `.github/dependabot.yml` (weekly npm, cargo and GitHub Actions updates) is merged. Pinning actions to commit SHAs is blocked: the session could not query other GitHub repositories to resolve the SHAs. Workflows still reference actions by version tag (for example `actions/checkout@v7`). Dependabot is the interim mitigation.
+- **Phase 1:** P1-1 to P1-8 are implemented and merged on the integration branch. P1-8 hands CF-001 to the reviewer through the pending notes in [CASE_001_REVIEW.md](CASE_001_REVIEW.md#pending-reviewer-notes); the review itself (D6) has not happened.
+- **Phase 2:** P2-1 to P2-6 are implemented and merged on the integration branch. P2-3 imports cases statically instead of using `load: () => import(...)`; see [ADR-010](ARCHITECTURE_DECISIONS.md#adr-010--static-case-registry-for-now).
+- **Phase 3:** P3-1 to P3-4 are in progress, not done. P3-5 (Case 002) has a draft content design in [cases/CF-002-design.md](cases/CF-002-design.md); it awaits independent practitioner review before implementation.
+
+The rest of this document is the roadmap as approved and is not rewritten to track progress.
+
+---
+
 ## 1. Executive summary
 
 1. **The core is sound. The edges are broken.** The code is strictly typed and clean. It has no unsafe rendering, no data leaving the device, and a minimal Tauri attack surface. Format, lint, typecheck, 59 unit tests, the build and 16 E2E tests all pass (E2E only with a browser-path workaround in this container). But **a learner who runs the case today hits four defects**:
