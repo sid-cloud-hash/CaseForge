@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Investigation from './Investigation';
 
 async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>) {
@@ -84,6 +84,7 @@ describe('Case 001 investigation workflow', () => {
   });
 
   it('clears decisions on retry and report notes on reset', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     render(<Investigation onBack={() => undefined} />);
 
@@ -112,6 +113,33 @@ describe('Case 001 investigation workflow', () => {
 
     expect(screen.getByLabelText('Findings and rationale')).toHaveValue('');
     expect(screen.queryByText('Temporary learner notes')).not.toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps work when the learner cancels a reset, and warns before unload', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onWorkChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Investigation onBack={() => undefined} onWorkChange={onWorkChange} />);
+
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    expect(onWorkChange).toHaveBeenLastCalledWith(false);
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    expect(onWorkChange).toHaveBeenLastCalledWith(true);
+    expect(unload()).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Try the case again/ }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByText(/You matched 5 of 5/)).toBeInTheDocument();
   });
 
   it("builds a local report preview with the learner's own reasoning", async () => {

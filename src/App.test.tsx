@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 describe('CaseForge learner entry', () => {
@@ -31,6 +31,7 @@ describe('CaseForge learner entry', () => {
   });
 
   it('returns to the overview using the CaseForge brand control', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
     const user = userEvent.setup();
     render(<App />);
 
@@ -45,5 +46,31 @@ describe('CaseForge learner entry', () => {
         name: 'Overview',
       }),
     ).toHaveAttribute('aria-current', 'page');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks before discarding in-progress work when leaving the case', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Start the free case/ }));
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    const group = screen.getByRole('group', { name: 'Evidence classification for CLM-01' });
+    await user.click(within(group).getByRole('button', { name: /^Supported/ }));
+
+    await user.click(screen.getByRole('button', { name: 'CaseForge home' }));
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    await user.click(screen.getByRole('button', { name: /Back to CaseForge/ }));
+    await user.click(screen.getByRole('link', { name: 'Method' }));
+    expect(confirm).toHaveBeenCalledTimes(4);
+    expect(screen.getByText('1 / 5 decisions')).toBeInTheDocument();
+
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+    ).toBeInTheDocument();
   });
 });

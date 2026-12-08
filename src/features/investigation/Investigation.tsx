@@ -8,7 +8,11 @@ type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
 
 interface InvestigationProps {
   onBack: () => void;
+  onWorkChange?: (hasWork: boolean) => void;
 }
+
+export const discardWorkMessage =
+  'Discard this practice attempt? Your decisions and report notes are not saved anywhere and will be lost.';
 
 interface ReportDraft {
   title: string;
@@ -657,7 +661,7 @@ function ReportBuilder({
   );
 }
 
-export default function Investigation({ onBack }: InvestigationProps) {
+export default function Investigation({ onBack, onWorkChange }: InvestigationProps) {
   const [step, setStep] = useState<StepId>('brief');
   const [selectedEvidenceId, setSelectedEvidenceId] = useState(case001.evidence[0]?.id ?? '');
   const [decisions, setDecisions] = useState<Partial<Record<string, EvidenceDecision>>>({});
@@ -667,6 +671,25 @@ export default function Investigation({ onBack }: InvestigationProps) {
   const currentIndex = steps.findIndex((item) => item.id === step);
   const answeredCount = Object.keys(decisions).length;
   const result = isSubmitted ? gradeCase001(decisions) : null;
+  const hasWork = answeredCount > 0 || reportDraft !== initialReport;
+
+  useEffect(() => {
+    onWorkChange?.(hasWork);
+    if (!hasWork) {
+      return;
+    }
+
+    // Nothing is persisted, so warn before a reload or tab close discards the attempt.
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', warnBeforeUnload);
+      onWorkChange?.(false);
+    };
+  }, [hasWork, onWorkChange]);
 
   useEffect(() => {
     const selector =
@@ -690,6 +713,9 @@ export default function Investigation({ onBack }: InvestigationProps) {
   }
 
   function resetCase() {
+    if (hasWork && !window.confirm(discardWorkMessage)) {
+      return;
+    }
     setStep('brief');
     setDecisions({});
     setIsSubmitted(false);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import Investigation from './features/investigation/Investigation';
+import Investigation, { discardWorkMessage } from './features/investigation/Investigation';
 
 type View = 'overview' | 'investigation';
 
@@ -26,6 +26,11 @@ const principles = [
 
 function App() {
   const [view, setView] = useState<View>('overview');
+  const [hasWork, setHasWork] = useState(false);
+
+  function confirmDiscard(): boolean {
+    return !hasWork || window.confirm(discardWorkMessage);
+  }
 
   function openInvestigation() {
     setView('investigation');
@@ -33,6 +38,9 @@ function App() {
   }
 
   function returnHome() {
+    if (!confirmDiscard()) {
+      return;
+    }
     setView('overview');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -66,7 +74,16 @@ function App() {
           >
             Overview
           </button>
-          <a href="#method" onClick={() => setView('overview')}>
+          <a
+            href="#method"
+            onClick={(event) => {
+              if (confirmDiscard()) {
+                setView('overview');
+              } else {
+                event.preventDefault();
+              }
+            }}
+          >
             Method
           </a>
           <button
@@ -192,7 +209,7 @@ function App() {
             </section>
           </>
         ) : (
-          <Investigation onBack={returnHome} />
+          <Investigation onBack={returnHome} onWorkChange={setHasWork} />
         )}
       </main>
 

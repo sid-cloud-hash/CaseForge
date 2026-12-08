@@ -163,3 +163,51 @@ test('exports Markdown that matches the preview and keeps the report structure',
   }
   expect(markdown.startsWith('# Learner report title\n')).toBe(true);
 });
+
+test('asks before discarding work and warns before unload', async ({ page }) => {
+  await openClaimAudit(page);
+  await chooseDecisions(page, wrongDecisions.slice(0, 1));
+
+  const dialogs: string[] = [];
+  page.once('dialog', async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('button', { name: 'Overview' })
+    .click();
+  await expect(page.getByText('1 / 5 decisions')).toBeVisible();
+
+  page.once('dialog', async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: /Back to CaseForge/ }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Don't accept the summary/ }),
+  ).toBeVisible();
+  expect(dialogs).toEqual(['confirm', 'confirm']);
+
+  await openClaimAudit(page);
+  await chooseDecisions(page, wrongDecisions);
+  await page.getByRole('button', { name: /Check my analysis/ }).click();
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: /Try the case again/ }).click();
+  await expect(page.locator('.score-ring strong')).toHaveText('60');
+
+  await page.getByRole('button', { name: /Build your analyst report/ }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: /Reset this practice case/ }).click();
+  await expect(page.getByRole('heading', { name: 'Start with what is known.' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await expect(page.getByText('0 / 5 decisions')).toBeVisible();
+  await chooseDecisions(page, wrongDecisions.slice(0, 1));
+  const beforeUnload = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await beforeUnload;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.accept();
+});
