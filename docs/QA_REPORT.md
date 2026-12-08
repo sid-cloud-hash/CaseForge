@@ -1,5 +1,7 @@
 # Phase 5 — Technical, Accessibility, Security, Content, and Usability QA
 
+> **Integration checkpoint, 8 December 2026 (branch `claude/confident-clarke-vpl866`, after ROADMAP Phases 0–3).** Run locally in the cloud container: `npm run format:check`, `npm run lint`, `npm run typecheck` and `npm run build` pass. `npm test` passes 110 tests in 9 files. The full Playwright suite runs against `vite preview` of the built app and passes 34 tests, in two consecutive runs; in this container it needed an `executablePath` override to the cached Chromium headless shell. `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities, after the `minimatch` override was raised to 11.0.10 and `cross-spawn` was overridden to 7.1.1. Not run: `npm run quality:report`, because it installs Playwright browsers; the Windows installer build; `cargo audit`; screen readers; Firefox and WebKit. The Phase 5 record below is kept as it was written and is superseded wherever it conflicts with this checkpoint.
+
 **Issue:** [#5](https://github.com/sid-cloud-hash/CaseForge/issues/5)
 
 **Base:** `origin/main` at `19c9f7fba9f09432157aa3d2046267dff236ab75`

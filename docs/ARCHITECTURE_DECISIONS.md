@@ -30,6 +30,7 @@ The product owner approved decisions D1–D10 of [ROADMAP.md](ROADMAP.md) exactl
 - **Alternatives:** Plain HTML/CSS/JavaScript is viable for a brochure but becomes harder to structure and test as the workflow grows. Next.js adds server-rendering and framework complexity not justified by this no-account, single-case MVP.
 - **Constraints:** One application; no client router until multiple genuine routes are required. Keep dependencies minimal, pinned, and committed with a lockfile.
 - **Amendment (8 December 2026, D3):** Hash-based step URLs (for example `#/cases/CF-001/evidence`) are approved once the Phase 2 multi-case refactor has landed, so browser Back stays inside the app. The URL carries the step id only, as in the example, never learner answers, notes, scores, or answer-key data. This uses the platform hash and History APIs; it does not approve a router library.
+- **Implementation note (8 December 2026, P3-3):** `src/lib/route.ts` parses `#/cases/<caseId>/<step>` using the internal step ids (`brief`, `evidence`, `claims`, `results`, `report`). `#method` and `#main-content` are in-page anchors, not routes, and malformed hashes are ignored. A deep link to a step that is not yet available falls back to the furthest available step, which after a reload is the brief, because nothing is persisted. A `hashchange` cannot be cancelled, so leaving the case through browser Back while work exists asks for confirmation. If the learner declines, the case URL is restored with `history.replaceState` and no new history entry is added.
 
 ## ADR-002 — Backend and persistence
 
@@ -68,6 +69,7 @@ The product owner approved decisions D1–D10 of [ROADMAP.md](ROADMAP.md) exactl
 - **Transparency:** Do not claim the answer key is hidden, private, tamper-proof, or protected from source inspection. Explain that this is an open practice case.
 - **Future trigger:** Paid or instructor-only answer keys require a separate authenticated entitlement and protected content delivery design. Do not use a public unauthenticated grader as a security boundary.
 - **Amendment (8 December 2026):** Corrected the claim count. CF-001 has five claims (CLM-01 to CLM-05), not four, so the label space is 3^5 = 243, not 81. The conclusion is unchanged.
+- **Amendment (8 December 2026, P3-1/P3-2):** Learner evidence citations and the "AI agreement" count are formative feedback only and do not change the score. Citations stay unscored until each claim has reviewed acceptable-alternative citations and a written, tested rubric; the answer key lists minimal citation sets, not the only defensible ones.
 
 ## ADR-007 — Testing and quality
 
