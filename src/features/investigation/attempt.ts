@@ -1,0 +1,153 @@
+import type { CasePackage, EvidenceDecision } from '../../cases/types';
+
+export type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
+
+export interface ReportDraft {
+  title: string;
+  disposition: string;
+  confidence: string;
+  findings: string;
+  nextSteps: string;
+  limitations: string;
+}
+
+export interface Attempt {
+  step: StepId;
+  selectedEvidenceId: string;
+  decisions: Partial<Record<string, EvidenceDecision>>;
+  citations: Partial<Record<string, string[]>>;
+  isSubmitted: boolean;
+  report: ReportDraft;
+}
+
+const steps: StepId[] = ['brief', 'evidence', 'claims', 'results', 'report'];
+const labels: EvidenceDecision[] = ['supported', 'contradicted', 'not-established'];
+const reportFields: (keyof ReportDraft)[] = [
+  'title',
+  'disposition',
+  'confidence',
+  'findings',
+  'nextSteps',
+  'limitations',
+];
+const prefix = 'caseforge:attempt:';
+
+export function storageKey(pkg: CasePackage): string {
+  return `${prefix}${pkg.id}@${pkg.version}`;
+}
+
+export function newAttempt(pkg: CasePackage): Attempt {
+  return {
+    step: 'brief',
+    selectedEvidenceId: pkg.evidence[0]?.id ?? '',
+    decisions: {},
+    citations: {},
+    isSubmitted: false,
+    report: {
+      title: `${pkg.id} investigation report`,
+      disposition: '',
+      confidence: '',
+      findings: '',
+      nextSteps: '',
+      limitations: '',
+    },
+  };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Local storage is user-editable, so rebuild the attempt from known fields only. */
+export function parseAttempt(pkg: CasePackage, raw: string | null): Attempt | null {
+  if (!raw) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(data)) return null;
+
+  const attempt = newAttempt(pkg);
+  const claimIds = new Set(pkg.claims.map((claim) => claim.id));
+  const evidenceIds = new Set(pkg.evidence.map((record) => record.id));
+
+  if (steps.includes(data.step as StepId)) attempt.step = data.step as StepId;
+  if (evidenceIds.has(data.selectedEvidenceId as string)) {
+    attempt.selectedEvidenceId = data.selectedEvidenceId as string;
+  }
+  if (isRecord(data.decisions)) {
+    for (const [claimId, value] of Object.entries(data.decisions)) {
+      if (claimIds.has(claimId) && labels.includes(value as EvidenceDecision)) {
+        attempt.decisions[claimId] = value as EvidenceDecision;
+      }
+    }
+  }
+  if (isRecord(data.citations)) {
+    for (const [claimId, value] of Object.entries(data.citations)) {
+      if (claimIds.has(claimId) && Array.isArray(value)) {
+        attempt.citations[claimId] = value.filter(
+          (id): id is string => typeof id === 'string' && evidenceIds.has(id),
+        );
+      }
+    }
+  }
+  if (isRecord(data.report)) {
+    for (const field of reportFields) {
+      const value = data.report[field];
+      if (typeof value === 'string') attempt.report[field] = value.slice(0, 4000);
+    }
+  }
+
+  attempt.isSubmitted =
+    data.isSubmitted === true && Object.keys(attempt.decisions).length === pkg.claims.length;
+  if (!attempt.isSubmitted && (attempt.step === 'results' || attempt.step === 'report')) {
+    attempt.step = 'claims';
+  }
+  return attempt;
+}
+
+// Storage can throw (private browsing, quota, disabled); the exercise must still work without it.
+export function loadAttempt(pkg: CasePackage): Attempt | null {
+  try {
+    return parseAttempt(pkg, window.localStorage.getItem(storageKey(pkg)));
+  } catch {
+    return null;
+  }
+}
+
+export function saveAttempt(pkg: CasePackage, attempt: Attempt): boolean {
+  try {
+    window.localStorage.setItem(storageKey(pkg), JSON.stringify(attempt));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearAttempt(pkg: CasePackage): void {
+  try {
+    window.localStorage.removeItem(storageKey(pkg));
+  } catch {
+    // Nothing stored or storage unavailable.
+  }
+}
+
+/** Removes every CaseForge attempt, including those for older case versions. */
+export function clearAllAttempts(): void {
+  try {
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(prefix))
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Storage unavailable.
+  }
+}
+
+export type Progress = 'not-started' | 'in-progress' | 'submitted';
+
+export function attemptProgress(pkg: CasePackage): Progress {
+  const attempt = loadAttempt(pkg);
+  if (!attempt) return 'not-started';
+  return attempt.isSubmitted ? 'submitted' : 'in-progress';
+}

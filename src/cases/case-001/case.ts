@@ -1,4 +1,4 @@
-import type { CasePackage } from './types';
+import type { CasePackage } from '../types';
 
 /**
  * Case CF-001 is entirely fictional. The scenario is a formative exercise,
@@ -11,6 +11,13 @@ export const case001 = {
   id: 'CF-001',
   version: '0.1.0',
   title: 'Suspicious sign-in, confident AI',
+  domain: 'Identity and SaaS',
+  skills: [
+    'Authentication analysis',
+    'MFA interpretation',
+    'Impact scoping',
+    'Attribution discipline',
+  ],
   difficulty: 'beginner',
   estimatedMinutes: 25,
   status: 'draft-pending-independent-review',
@@ -331,13 +338,47 @@ export const case001 = {
       'A source not being present in this exercise pack is an evidence gap. It is not proof that the corresponding activity did not occur in a real environment.',
   },
   scoring: {
-    pointsPerClaim: 20,
-    claimCount: 5,
-    maximumScore: 100,
+    labelPoints: 14,
+    citationPoints: 6,
     method:
-      'One point-weighted decision per claim: 20 points for the exact expected evidence classification and zero points for a different classification. The exercise score does not grade free-form report prose.',
+      'Each claim is worth 20 points. 14 points for the expected evidence classification. 6 points for citing only records the answer key relies on; 3 points if relevant and irrelevant records are mixed; 0 if no relevant record is cited. Maximum 100. The exercise score does not grade free-form report prose.',
     interpretation:
       'This is a formative score for matching the case answer key. It is not a measure of professional competence, certification, or job readiness.',
+  },
+  reportGuidance: {
+    referenceAssessment:
+      'Suspicious account activity: a session was created after failed attempts from the same source, followed by a forwarding rule and a CRM export job. Who operated the session and whether data left the tenant are not established.',
+    referenceConfidence:
+      'High for the recorded audit events; low for human attribution, message delivery, and data exposure.',
+    referenceNextSteps:
+      'Preserve identity-provider, mailbox, and CRM audit records. Obtain the final export-job status, export artifact metadata, download receipts, and network egress telemetry. Retrieve MFA factor and approval details. Run a mailbox message trace for the forwarding rule. Verify the user statement through the organisation’s identity process.',
+    referenceLimitations:
+      'The supplied case pack does not include MFA factor details, mailbox message-delivery traces, final export completion, download receipts, or network egress telemetry. Missing records do not prove that the activity did not occur.',
+    overclaimChecks: [
+      {
+        pattern: '(exfiltrat\\w*|stole|stolen|leaked)\\b',
+        message:
+          'The pack shows a query and a RUNNING export job, not a completed transfer. State that data exposure is not established.',
+      },
+      {
+        pattern: '\\b(moscow|russia\\w*)\\b',
+        message:
+          'No record establishes a physical location for 198.51.100.24, a documentation address.',
+      },
+      {
+        pattern: 'mfa (challenge )?(failed|was denied|was rejected)',
+        message: 'EVT-1045 records the MFA requirement as satisfied, not failed.',
+      },
+      {
+        pattern: '(messages|emails) (were )?(forwarded|delivered) (externally|to)',
+        message: 'The rule configuration is recorded, but no message trace shows delivery.',
+      },
+      {
+        pattern: 'password spray\\w* (attack )?(confirmed|proven)',
+        message:
+          'Six failures across six accounts is consistent with spraying, but intent and actor are not proven.',
+      },
+    ],
   },
   provenance: {
     construction:

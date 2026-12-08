@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { cases } from './cases';
+import { case001 } from './cases/case-001/case';
 import Investigation from './features/investigation/Investigation';
+import Library from './features/library/Library';
 
-type View = 'overview' | 'investigation';
+type View = 'overview' | 'library' | 'investigation';
+
+const pad = (value: number) => String(value).padStart(2, '0');
 
 const principles = [
   {
@@ -26,15 +31,33 @@ const principles = [
 
 function App() {
   const [view, setView] = useState<View>('overview');
+  const [caseId, setCaseId] = useState(case001.id);
+  const activeCase = cases.find((item) => item.id === caseId) ?? case001;
 
-  function openInvestigation() {
-    setView('investigation');
+  useEffect(() => {
+    if (view === 'library') document.querySelector<HTMLElement>('#library-title')?.focus();
+  }, [view]);
+
+  function show(next: View) {
+    setView(next);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  function openLibrary() {
+    show('library');
+  }
+
+  function openCase(id: string) {
+    setCaseId(id);
+    show('investigation');
+  }
+
+  function openInvestigation() {
+    openCase(case001.id);
+  }
+
   function returnHome() {
-    setView('overview');
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    show('overview');
   }
 
   return (
@@ -70,11 +93,11 @@ function App() {
             Method
           </a>
           <button
-            aria-current={view === 'investigation' ? 'page' : undefined}
-            onClick={openInvestigation}
+            aria-current={view !== 'overview' ? 'page' : undefined}
+            onClick={openLibrary}
             type="button"
           >
-            Open the lab
+            Case library
           </button>
         </nav>
 
@@ -103,13 +126,17 @@ function App() {
                   <button className="button-primary" onClick={openInvestigation} type="button">
                     Start the free case <span aria-hidden="true">→</span>
                   </button>
+                  <button className="button-secondary" onClick={openLibrary} type="button">
+                    Browse all cases
+                  </button>
                   <a className="text-link" href="#method">
                     Explore the method <span aria-hidden="true">↓</span>
                   </a>
                 </div>
                 <p className="scope-note">
-                  One synthetic practice case is available. It is a formative exercise, not a
-                  certification or a secure examination.
+                  {cases.length} synthetic practice {cases.length === 1 ? 'case is' : 'cases are'}{' '}
+                  available, all drafts pending practitioner review. They are formative exercises,
+                  not a certification or a secure examination.
                 </p>
               </div>
 
@@ -127,15 +154,15 @@ function App() {
                 </div>
                 <div className="preview-metrics">
                   <div>
-                    <strong>14</strong>
+                    <strong>{pad(case001.evidence.length)}</strong>
                     <span>Evidence records</span>
                   </div>
                   <div>
-                    <strong>05</strong>
+                    <strong>{pad(case001.claims.length)}</strong>
                     <span>Claims to review</span>
                   </div>
                   <div>
-                    <strong>25</strong>
+                    <strong>{pad(case001.estimatedMinutes)}</strong>
                     <span>Minutes estimated</span>
                   </div>
                 </div>
@@ -191,8 +218,10 @@ function App() {
               </button>
             </section>
           </>
+        ) : view === 'library' ? (
+          <Library cases={cases} onOpen={openCase} />
         ) : (
-          <Investigation onBack={returnHome} />
+          <Investigation casePackage={activeCase} key={activeCase.id} onBack={openLibrary} />
         )}
       </main>
 

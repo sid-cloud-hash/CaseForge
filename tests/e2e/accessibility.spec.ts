@@ -88,3 +88,22 @@ test('keeps keyboard entry accessible on the application overview', async ({ pag
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await recordAccessibilityScan(page, 'keyboard interactions');
 });
+
+test('has no critical or serious axe violations in the case library', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Case library' })).toBeVisible();
+  await recordAccessibilityScan(page, 'case library');
+});
+
+test('has no critical or serious axe violations in the agent trace claim audit', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).click();
+  await page.getByRole('button', { name: /CF-004/ }).click();
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await page.locator('details.citation-picker summary').first().click();
+  await recordAccessibilityScan(page, 'agent trace claim audit');
+});

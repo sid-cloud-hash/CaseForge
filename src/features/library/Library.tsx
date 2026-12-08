@@ -1,0 +1,162 @@
+import { useMemo, useState } from 'react';
+import '../investigation/investigation.css';
+import { maximumScore } from '../../cases/grading';
+import type { CasePackage } from '../../cases/types';
+import { attemptProgress, clearAllAttempts, type Progress } from '../investigation/attempt';
+import './library.css';
+
+const progressText: Record<Progress, string> = {
+  'not-started': 'Not started',
+  'in-progress': 'In progress',
+  submitted: 'Submitted',
+};
+
+export default function Library({
+  cases,
+  onOpen,
+}: {
+  cases: CasePackage[];
+  onOpen: (caseId: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [domain, setDomain] = useState('all');
+  const [revision, setRevision] = useState(0);
+  const [status, setStatus] = useState('');
+
+  const domains = useMemo(() => [...new Set(cases.map((item) => item.domain))], [cases]);
+  const progress = useMemo(
+    () => new Map(cases.map((item) => [item.id, attemptProgress(item)])),
+    // revision re-reads storage after "clear saved progress".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cases, revision],
+  );
+
+  const visible = cases.filter((item) => {
+    const text = [item.id, item.title, item.domain, item.difficulty, ...item.skills]
+      .join(' ')
+      .toLowerCase();
+    return (
+      (domain === 'all' || item.domain === domain) &&
+      (!query.trim() || text.includes(query.trim().toLowerCase()))
+    );
+  });
+
+  function clearProgress() {
+    if (
+      !window.confirm(
+        'Delete all saved CaseForge progress from this browser? Decisions, citations, and report drafts for every case will be removed.',
+      )
+    ) {
+      return;
+    }
+    clearAllAttempts();
+    setRevision((value) => value + 1);
+    setStatus('All saved progress was deleted from this browser.');
+  }
+
+  return (
+    <section aria-labelledby="library-title" className="library-page">
+      <div className="library-heading">
+        <p className="eyebrow">
+          <span className="eyebrow-line" />
+          Practice cases
+        </p>
+        <h1 id="library-title" tabIndex={-1}>
+          Case library
+        </h1>
+        <p>
+          Each case is fictional, synthetic, and graded in your browser. Every case is a draft until
+          an independent SOC practitioner has reviewed it.
+        </p>
+      </div>
+
+      <div className="evidence-filters library-filters">
+        <label className="filter-search">
+          <span className="visually-hidden">Search cases</span>
+          <span aria-hidden="true" className="search-symbol">
+            ⌕
+          </span>
+          <input
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            placeholder="Search title, domain, or skill"
+            type="search"
+            value={query}
+          />
+        </label>
+        <label className="filter-select">
+          <span className="visually-hidden">Filter by domain</span>
+          <select onChange={(event) => setDomain(event.currentTarget.value)} value={domain}>
+            <option value="all">All domains</option>
+            {domains.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span aria-live="polite" className="count-chip" role="status">
+          {visible.length} / {cases.length} cases
+        </span>
+      </div>
+
+      <ul className="case-grid">
+        {visible.map((item) => (
+          <li className="case-card" key={item.id}>
+            <p className="card-kicker">
+              {item.id} · {item.domain}
+            </p>
+            <h2>{item.title}</h2>
+            <p className="case-card-skills">{item.skills.join(' · ')}</p>
+            <dl className="case-card-meta">
+              <div>
+                <dt>Difficulty</dt>
+                <dd>{item.difficulty}</dd>
+              </div>
+              <div>
+                <dt>Time</dt>
+                <dd>{item.estimatedMinutes} min</dd>
+              </div>
+              <div>
+                <dt>Claims</dt>
+                <dd>{item.claims.length}</dd>
+              </div>
+              <div>
+                <dt>Points</dt>
+                <dd>{maximumScore(item)}</dd>
+              </div>
+            </dl>
+            <div className="case-card-footer">
+              <span className="draft-chip">Draft · review pending</span>
+              {item.agentTrace?.length ? <span className="draft-chip">AI agent trace</span> : null}
+              <span className="case-progress">
+                {progressText[progress.get(item.id) ?? 'not-started']}
+              </span>
+            </div>
+            <button
+              aria-label={`${progress.get(item.id) === 'not-started' ? 'Open case' : 'Resume case'} ${item.id}: ${item.title}`}
+              className="button-primary"
+              onClick={() => onOpen(item.id)}
+              type="button"
+            >
+              {progress.get(item.id) === 'not-started' ? 'Open case' : 'Resume case'}{' '}
+              <span aria-hidden="true">→</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {visible.length === 0 && (
+        <p className="empty-state">
+          No case matches that search. Clear the search or domain filter.
+        </p>
+      )}
+
+      <div className="library-privacy">
+        <p>Progress is stored only in this browser&apos;s local storage. Nothing is uploaded.</p>
+        <button className="text-button" onClick={clearProgress} type="button">
+          Delete all saved progress
+        </button>
+        <p aria-live="polite">{status}</p>
+      </div>
+    </section>
+  );
+}

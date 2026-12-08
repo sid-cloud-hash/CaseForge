@@ -1,0 +1,97 @@
+.library-page {
+  width: min(100% - 2 * var(--space-5), 72rem);
+  margin: 0 auto;
+  padding: var(--space-12) 0 var(--space-16);
+}
+
+.library-heading h1 {
+  margin: var(--space-3) 0;
+}
+
+.library-heading > p:last-child {
+  max-width: 42rem;
+  color: var(--color-ink-muted);
+  line-height: 1.6;
+}
+
+.library-filters {
+  align-items: center;
+  margin: var(--space-6) 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.case-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.case-card .card-kicker,
+.case-card-skills {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+}
+
+.case-card-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.case-card-meta dt {
+  color: var(--color-ink-soft);
+  font-size: 0.72rem;
+}
+
+.case-card-meta dd {
+  margin: 0;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.case-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.case-progress {
+  margin-left: auto;
+  color: var(--color-status);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.case-card .button-primary {
+  align-self: flex-start;
+}
+
+.library-privacy {
+  margin-top: var(--space-10);
+  color: var(--color-ink-muted);
+  font-size: 0.88rem;
+}

@@ -1,7 +1,24 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { case001 } from '../../cases/case-001/case';
 import Investigation from './Investigation';
+
+const view = () => <Investigation casePackage={case001} onBack={() => undefined} />;
+
+async function citeExpectedEvidence(user: ReturnType<typeof userEvent.setup>) {
+  for (const answer of case001.answerKey) {
+    await user.click(screen.getByText(new RegExp(`^Cite evidence for ${answer.claimId}`)));
+    for (const evidenceId of answer.evidenceIds) {
+      const picker = screen
+        .getByText(new RegExp(`^Cite evidence for ${answer.claimId}`))
+        .closest('details')!;
+      await user.click(
+        within(picker as HTMLElement).getByRole('checkbox', { name: new RegExp(evidenceId) }),
+      );
+    }
+  }
+}
 
 async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>) {
   const labels = [
@@ -20,7 +37,7 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
 
 describe('Case 001 investigation workflow', () => {
   it('shows the synthetic case brief and its learning objectives', () => {
-    render(<Investigation onBack={() => undefined} />);
+    render(view());
 
     expect(screen.getByText('Scenario briefing')).toBeInTheDocument();
     expect(
@@ -31,7 +48,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('allows evidence search and exposes record limitations', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(view());
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     expect(document.activeElement).toBe(
@@ -52,7 +69,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('requires all five claims to be classified before revealing feedback', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(view());
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -65,6 +82,7 @@ describe('Case 001 investigation workflow', () => {
 
     await submitExpectedDecisions(user);
     expect(submit).toBeEnabled();
+    await citeExpectedEvidence(user);
     await user.click(submit);
 
     expect(
@@ -85,7 +103,7 @@ describe('Case 001 investigation workflow', () => {
 
   it('clears decisions on retry and report notes on reset', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(view());
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -116,7 +134,7 @@ describe('Case 001 investigation workflow', () => {
 
   it("builds a local report preview with the learner's own reasoning", async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    render(view());
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
@@ -141,6 +159,61 @@ describe('Case 001 investigation workflow', () => {
     const escapedHtml = '\\<img src=x onerror=alert(1)\\>';
     expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(escapedHtml);
     expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
-    expect(screen.getByText(/generated and downloaded in this browser/)).toBeInTheDocument();
+    expect(screen.getByText(/saved only\s+in this browser/)).toBeInTheDocument();
+  });
+
+  it('awards label points without citation points when no evidence is cited', async () => {
+    const user = userEvent.setup();
+    render(view());
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+
+    expect(screen.getByText('70')).toBeInTheDocument();
+    expect(screen.getAllByText(/No relevant record cited/)).toHaveLength(5);
+  });
+
+  it('restores decisions and report notes after the page is reopened', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(view());
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.type(screen.getByLabelText('Findings and rationale'), 'Saved learner note');
+    unmount();
+
+    render(view());
+
+    expect(screen.getByLabelText('Findings and rationale')).toHaveValue('Saved learner note');
+    expect(screen.getByText('Progress saved in this browser only')).toBeInTheDocument();
+  });
+
+  it('starts the report empty and flags overclaims and unknown evidence IDs', async () => {
+    const user = userEvent.setup();
+    render(view());
+
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+
+    expect(screen.getByLabelText('Assessment')).toHaveValue('');
+    expect(screen.getByLabelText('Recommended next steps')).toHaveValue('');
+    expect(screen.getByLabelText('Limitations and evidence gaps')).toHaveValue('');
+
+    await user.type(
+      screen.getByLabelText('Findings and rationale'),
+      'EVT-9999 shows 423 records were exfiltrated.',
+    );
+
+    const checks = screen.getByRole('region', { name: 'Report checks' });
+    expect(checks).toHaveTextContent('EVT-9999 is not in this evidence pack.');
+    expect(checks).toHaveTextContent(/not a completed transfer/);
   });
 });
