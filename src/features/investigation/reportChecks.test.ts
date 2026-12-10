@@ -18,6 +18,20 @@ describe('deterministic report checks', () => {
     expect(ids('evt-1044 and EVT-4040 are relevant.')).toEqual(['unknown-EVT-4040']);
   });
 
+  it('checks citations in limitations and next steps without crediting them to the findings', () => {
+    const checks = checkReport(case001, {
+      findings: 'A session was created.',
+      limitations: 'Verify EVT-1044 and evt-9999.',
+      nextSteps: 'Cross-check EVT-9999 and EVT-8888.',
+    });
+    expect(checks.map((check) => check.id)).toEqual([
+      'no-citations',
+      'unknown-EVT-9999',
+      'unknown-EVT-8888',
+    ]);
+    expect(checks.at(2)?.message).toContain('next steps');
+  });
+
   it('flags case-specific overclaims and passes calibrated wording', () => {
     expect(ids('EVT-1051 shows the data was exfiltrated to Moscow.')).toEqual([
       'overclaim-0',

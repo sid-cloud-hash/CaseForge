@@ -183,6 +183,12 @@ describe('Case 001 investigation workflow', () => {
 
     expect(screen.getByText('70')).toBeInTheDocument();
     expect(screen.getAllByText(/No relevant record cited/)).toHaveLength(5);
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    const preview = screen.getByRole('region', { name: 'Report preview' });
+    expect(preview).toHaveTextContent('Exercise score: 70/100');
+    expect(preview).toHaveTextContent('Evidence cited by analyst: None');
+    expect(preview).toHaveTextContent('Practice rubric: 14/20 points');
+    expect(preview).toHaveTextContent(/Citation feedback: No relevant record cited/);
   });
 
   it('restores decisions and report notes after the page is reopened', async () => {

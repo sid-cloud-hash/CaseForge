@@ -21,6 +21,7 @@ export default function Library({
 }) {
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('all');
+  const [progressFilter, setProgressFilter] = useState('all');
   const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState('');
 
@@ -32,15 +33,24 @@ export default function Library({
     [cases, revision],
   );
 
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hasFilters = Boolean(query || domain !== 'all' || progressFilter !== 'all');
   const visible = cases.filter((item) => {
     const text = [item.id, item.title, item.domain, item.difficulty, ...item.skills]
       .join(' ')
       .toLowerCase();
     return (
       (domain === 'all' || item.domain === domain) &&
-      (!query.trim() || text.includes(query.trim().toLowerCase()))
+      (progressFilter === 'all' || progress.get(item.id) === progressFilter) &&
+      terms.every((term) => text.includes(term))
     );
   });
+
+  function resetFilters() {
+    setQuery('');
+    setDomain('all');
+    setProgressFilter('all');
+  }
 
   function clearProgress() {
     if (
@@ -50,9 +60,13 @@ export default function Library({
     ) {
       return;
     }
-    clearAllAttempts();
+    const cleared = clearAllAttempts();
     setRevision((value) => value + 1);
-    setStatus('All saved progress was deleted from this browser.');
+    setStatus(
+      cleared
+        ? 'All saved progress was deleted from this browser.'
+        : 'Unable to clear all saved progress. Check browser storage permissions and try again.',
+    );
   }
 
   return (
@@ -95,6 +109,23 @@ export default function Library({
             ))}
           </select>
         </label>
+        <label className="filter-select">
+          <span className="visually-hidden">Filter by progress</span>
+          <select
+            onChange={(event) => setProgressFilter(event.currentTarget.value)}
+            value={progressFilter}
+          >
+            <option value="all">All progress</option>
+            {Object.entries(progressText).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="text-button" disabled={!hasFilters} onClick={resetFilters} type="button">
+          Reset filters
+        </button>
         <span aria-live="polite" className="count-chip" role="status">
           {visible.length} / {cases.length} cases
         </span>
@@ -157,7 +188,7 @@ export default function Library({
       </ul>
       {visible.length === 0 && (
         <p className="empty-state">
-          No case matches that search. Clear the search or domain filter.
+          No cases match the current filters. Reset filters to see all cases.
         </p>
       )}
 

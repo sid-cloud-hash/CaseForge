@@ -8,6 +8,7 @@ export interface ReportCheck {
 interface ReportText {
   findings: string;
   limitations: string;
+  nextSteps?: string;
 }
 
 const evidenceIdPattern = /\bEVT-\d+\b/gi;
@@ -19,16 +20,19 @@ const evidenceIdPattern = /\bEVT-\d+\b/gi;
 export function checkReport(pkg: CasePackage, report: ReportText): ReportCheck[] {
   const checks: ReportCheck[] = [];
   const known = new Set(pkg.evidence.map((record) => record.id));
-  const cited = [
-    ...new Set((report.findings.match(evidenceIdPattern) ?? []).map((id) => id.toUpperCase())),
-  ];
+  const findingsCitations = report.findings.match(evidenceIdPattern) ?? [];
+  const sections = [
+    ['findings', report.findings],
+    ['limitations', report.limitations],
+    ['next steps', report.nextSteps ?? ''],
+  ] as const;
 
   if (report.findings.trim() === '') {
     checks.push({
       id: 'findings-empty',
       message: 'Findings are empty. Record what the evidence shows.',
     });
-  } else if (cited.length === 0) {
+  } else if (findingsCitations.length === 0) {
     checks.push({
       id: 'no-citations',
       message:
@@ -36,8 +40,18 @@ export function checkReport(pkg: CasePackage, report: ReportText): ReportCheck[]
     });
   }
 
-  for (const id of cited.filter((value) => !known.has(value))) {
-    checks.push({ id: `unknown-${id}`, message: `${id} is not in this evidence pack.` });
+  const reported = new Set<string>();
+  for (const [section, text] of sections) {
+    for (const match of text.match(evidenceIdPattern) ?? []) {
+      const id = match.toUpperCase();
+      if (!known.has(id) && !reported.has(id)) {
+        checks.push({
+          id: `unknown-${id}`,
+          message: `${id} is not in this evidence pack. Check the citation in your ${section}.`,
+        });
+        reported.add(id);
+      }
+    }
   }
 
   if (report.limitations.trim() === '') {

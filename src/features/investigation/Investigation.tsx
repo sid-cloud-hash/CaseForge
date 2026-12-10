@@ -648,7 +648,10 @@ function ResultsView({
 function buildReportMarkdown(pkg: CasePackage, attempt: Attempt): string {
   const draft = attempt.report;
   const result = gradeCase(pkg, submissionOf(attempt));
-  const claimLines = pkg.claims.map((claim) => {
+  const submitted = attempt.isSubmitted && result.complete;
+  const possiblePoints = pkg.scoring.labelPoints + pkg.scoring.citationPoints;
+  const claimLines = pkg.claims.map((claim, index) => {
+    const graded = result.results[index];
     const answer = pkg.answerKey.find((entry) => entry.claimId === claim.id);
     const decision = attempt.decisions[claim.id];
     const cited = attempt.citations[claim.id] ?? [];
@@ -656,6 +659,13 @@ function buildReportMarkdown(pkg: CasePackage, attempt: Attempt): string {
       `### ${claim.id} — ${escapeMarkdown(claim.statement)}`,
       `- Analyst decision: ${decision ? labelText(decision) : 'Not reviewed'}`,
       `- Evidence cited by analyst: ${cited.length ? cited.join(', ') : 'None'}`,
+      ...(submitted && graded
+        ? [
+            `- Practice rubric: ${graded.points}/${possiblePoints} points`,
+            `- Expected decision: ${labelText(graded.expectedDecision)}`,
+            `- Citation feedback: ${citationCreditText[graded.citationCredit]}`,
+          ]
+        : []),
       `- Answer-key evidence: ${answer?.evidenceIds.join(', ') ?? 'None'}`,
       `- Answer-key rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
     ].join('\n');
@@ -667,7 +677,7 @@ function buildReportMarkdown(pkg: CasePackage, attempt: Attempt): string {
     `- Case: ${pkg.id} · ${escapeMarkdown(pkg.title)} · version ${pkg.version}`,
     '- Scenario: Fictional, synthetic training data only',
     '- Prepared in: CaseForge formative investigation exercise',
-    `- Exercise score: ${result.score === null ? 'Not submitted' : `${result.score}/${result.maximumScore} (practice rubric only)`}`,
+    `- Exercise score: ${!submitted ? 'Not submitted' : `${result.score}/${result.maximumScore} (practice rubric only)`}`,
     '',
     '## Assessment',
     escapeMarkdown(draft.disposition || 'Not provided.'),

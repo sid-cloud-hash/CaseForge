@@ -12,11 +12,11 @@ CaseForge is built for aspiring SOC analysts, early-career defenders, and instru
 
 ## Core capabilities available today
 
-- Start a complete synthetic SOC investigation in the browser.
+- Find a synthetic investigation by keyword, domain and saved progress.
 - Review a compact evidence pack with source filters and record-level details.
 - Assess triage claims as supported, contradicted, or not established.
 - Receive rubric-based feedback linked to the supplied evidence.
-- Write and export a local Markdown analyst report.
+- Export a Markdown report with learner citations, evidence limitations and per-claim scoring for submitted work.
 - Open the instructor rubric from a case card and download the version-matched answer key for a debrief.
 - Run locally with no account, backend API, or cloud persistence.
 

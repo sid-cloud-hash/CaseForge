@@ -149,13 +149,14 @@ export function clearAttempt(pkg: CasePackage): boolean {
 }
 
 /** Removes every CaseForge attempt, including those for older case versions. */
-export function clearAllAttempts(): void {
+export function clearAllAttempts(): boolean {
   try {
     Object.keys(window.localStorage)
       .filter((key) => key.startsWith(prefix))
       .forEach((key) => window.localStorage.removeItem(key));
+    return true;
   } catch {
-    // Storage unavailable.
+    return false;
   }
 }
 
