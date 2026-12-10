@@ -497,3 +497,18 @@ test('opens the AI agent trace case from the library', async ({ page }) => {
   await page.getByRole('button', { name: /Continue to claim audit/ }).click();
   await expect(page.getByRole('heading', { name: 'Agent investigation trace' })).toBeVisible();
 });
+
+test('downloads a versioned instructor rubric for the selected case', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).click();
+  const card = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: /CF-004/ }) });
+  await card.getByText('Instructor materials · includes answers').click();
+  const link = card.getByRole('link', { name: 'Download CF-004 instructor rubric' });
+  const pending = page.waitForEvent('download');
+  await link.click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/^CF-004-v.+-instructor-rubric\.md$/);
+  expect(await download.failure()).toBeNull();
+});

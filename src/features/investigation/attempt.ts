@@ -17,6 +17,7 @@ export interface Attempt {
   decisions: Partial<Record<string, EvidenceDecision>>;
   citations: Partial<Record<string, string[]>>;
   isSubmitted: boolean;
+  rememberReport: boolean;
   report: ReportDraft;
 }
 
@@ -43,6 +44,7 @@ export function newAttempt(pkg: CasePackage): Attempt {
     decisions: {},
     citations: {},
     isSubmitted: false,
+    rememberReport: false,
     report: {
       title: `${pkg.id} investigation report`,
       disposition: '',
@@ -92,10 +94,16 @@ export function parseAttempt(pkg: CasePackage, raw: string | null): Attempt | nu
       }
     }
   }
-  if (isRecord(data.report)) {
+  // Earlier versions already retained report prose. Preserve previously saved drafts.
+  const legacyReport = data.rememberReport === undefined && isRecord(data.report);
+  attempt.rememberReport = data.rememberReport === true;
+  if ((legacyReport || attempt.rememberReport) && isRecord(data.report)) {
     for (const field of reportFields) {
       const value = data.report[field];
-      if (typeof value === 'string') attempt.report[field] = value.slice(0, 4000);
+      if (typeof value === 'string') {
+        if (legacyReport && value !== attempt.report[field]) attempt.rememberReport = true;
+        attempt.report[field] = value.slice(0, 4000);
+      }
     }
   }
 
@@ -118,18 +126,25 @@ export function loadAttempt(pkg: CasePackage): Attempt | null {
 
 export function saveAttempt(pkg: CasePackage, attempt: Attempt): boolean {
   try {
-    window.localStorage.setItem(storageKey(pkg), JSON.stringify(attempt));
+    window.localStorage.setItem(
+      storageKey(pkg),
+      JSON.stringify({
+        ...attempt,
+        report: attempt.rememberReport ? attempt.report : undefined,
+      }),
+    );
     return true;
   } catch {
     return false;
   }
 }
 
-export function clearAttempt(pkg: CasePackage): void {
+export function clearAttempt(pkg: CasePackage): boolean {
   try {
     window.localStorage.removeItem(storageKey(pkg));
+    return true;
   } catch {
-    // Nothing stored or storage unavailable.
+    return false;
   }
 }
 

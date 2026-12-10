@@ -32,10 +32,22 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'report', number: '05', label: 'Report' },
 ];
 
-const decisionOptions: { value: EvidenceDecision; label: string; shortLabel: string }[] = [
+const decisionOptions: {
+  value: EvidenceDecision;
+  label: string;
+  shortLabel: string;
+}[] = [
   { value: 'supported', label: 'Supported', shortLabel: 'Supports the claim' },
-  { value: 'contradicted', label: 'Contradicted', shortLabel: 'Conflicts with the claim' },
-  { value: 'not-established', label: 'Not established', shortLabel: 'More evidence needed' },
+  {
+    value: 'contradicted',
+    label: 'Contradicted',
+    shortLabel: 'Conflicts with the claim',
+  },
+  {
+    value: 'not-established',
+    label: 'Not established',
+    shortLabel: 'More evidence needed',
+  },
 ];
 
 const dispositionOptions = [
@@ -685,12 +697,14 @@ function ReportBuilder({
   pkg,
   attempt,
   onChange,
+  onRememberReport,
   onBack,
   onRestart,
 }: {
   pkg: CasePackage;
   attempt: Attempt;
   onChange: (field: keyof ReportDraft, value: string) => void;
+  onRememberReport: (enabled: boolean) => void;
   onBack: () => void;
   onRestart: () => void;
 }) {
@@ -714,10 +728,23 @@ function ReportBuilder({
         <p className="detail-kicker">Local report workspace</p>
         <h3>Write a report another analyst can challenge.</h3>
         <p>
-          Keep observations separate from inference and cite evidence IDs. Your draft is saved only
-          in this browser and is never uploaded.
+          Cite evidence IDs and explain what the records establish. Export your report before
+          leaving or choose to keep a draft on this device.
         </p>
       </div>
+
+      <label>
+        <input
+          checked={attempt.rememberReport}
+          onChange={(event) => onRememberReport(event.target.checked)}
+          type="checkbox"
+        />{' '}
+        Keep report text on this device
+      </label>
+      <p>
+        Anyone using this browser profile can reopen a saved draft. Uncheck to remove its saved
+        text.
+      </p>
 
       <div className="report-layout">
         <form
@@ -856,17 +883,13 @@ function ReportBuilder({
 }
 
 export default function Investigation({ casePackage: pkg, onBack }: InvestigationProps) {
-  const [attempt, setAttempt] = useState<Attempt>(() => loadAttempt(pkg) ?? newAttempt(pkg));
-  // Probe once: storage that rejects the first write (private mode, disabled) will not recover mid-session.
-  const [storageWorks] = useState(() => saveAttempt(pkg, attempt));
+  const [restored] = useState(() => loadAttempt(pkg));
+  const [attempt, setAttempt] = useState<Attempt>(() => restored ?? newAttempt(pkg));
+  const [storageStatus, setStorageStatus] = useState(restored ? 'saved' : 'ready');
   const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
 
   const currentIndex = steps.findIndex((item) => item.id === step);
   const answeredCount = Object.keys(decisions).length;
-
-  useEffect(() => {
-    saveAttempt(pkg, attempt);
-  }, [pkg, attempt]);
 
   useEffect(() => {
     const selector =
@@ -880,7 +903,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
   }, [step]);
 
   function update(patch: Partial<Attempt>) {
-    setAttempt((current) => ({ ...current, ...patch }));
+    const next = { ...attempt, ...patch };
+    setAttempt(next);
+    setStorageStatus(saveAttempt(pkg, next) ? 'saved' : 'error');
   }
 
   function setStep(next: StepId) {
@@ -888,29 +913,21 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
   }
 
   function chooseDecision(claimId: string, decision: EvidenceDecision) {
-    setAttempt((current) => ({
-      ...current,
-      decisions: { ...current.decisions, [claimId]: decision },
-      isSubmitted: false,
-    }));
+    update({ decisions: { ...attempt.decisions, [claimId]: decision }, isSubmitted: false });
   }
 
   function chooseCitations(claimId: string, evidenceIds: string[]) {
-    setAttempt((current) => ({
-      ...current,
-      citations: { ...current.citations, [claimId]: evidenceIds },
-      isSubmitted: false,
-    }));
+    update({ citations: { ...attempt.citations, [claimId]: evidenceIds }, isSubmitted: false });
   }
 
   function resetCase() {
     if (!confirmReset()) return;
-    clearAttempt(pkg);
+    setStorageStatus(clearAttempt(pkg) ? 'ready' : 'error');
     setAttempt(newAttempt(pkg));
   }
 
   function changeReport(field: keyof ReportDraft, value: string) {
-    setAttempt((current) => ({ ...current, report: { ...current.report, [field]: value } }));
+    update({ report: { ...attempt.report, [field]: value } });
   }
 
   function openEvidence(evidenceId: string) {
@@ -943,9 +960,13 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           <span className="draft-chip">Draft · practitioner review pending</span>
           <span className="privacy-chip">
             <span aria-hidden="true" />{' '}
-            {storageWorks
-              ? 'Progress saved in this browser only'
-              : 'Browser storage unavailable · progress not saved'}
+            {
+              {
+                ready: 'Progress stays in this browser',
+                saved: 'Progress saved in this browser only',
+                error: 'Browser storage unavailable · changes could not be saved',
+              }[storageStatus]
+            }
           </span>
         </div>
       </div>
@@ -1152,6 +1173,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
             attempt={attempt}
             onBack={() => setStep('results')}
             onChange={changeReport}
+            onRememberReport={(enabled) => update({ rememberReport: enabled })}
             onRestart={resetCase}
             pkg={pkg}
           />

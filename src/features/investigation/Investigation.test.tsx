@@ -14,7 +14,9 @@ async function citeExpectedEvidence(user: ReturnType<typeof userEvent.setup>) {
         .getByText(new RegExp(`^Cite evidence for ${answer.claimId}`))
         .closest('details')!;
       await user.click(
-        within(picker as HTMLElement).getByRole('checkbox', { name: new RegExp(evidenceId) }),
+        within(picker as HTMLElement).getByRole('checkbox', {
+          name: new RegExp(evidenceId),
+        }),
       );
     }
   }
@@ -30,7 +32,9 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
   ];
 
   for (const [claimId, label] of labels) {
-    const group = screen.getByRole('group', { name: `Evidence classification for ${claimId}` });
+    const group = screen.getByRole('group', {
+      name: `Evidence classification for ${claimId}`,
+    });
     await user.click(within(group).getByRole('button', { name: new RegExp(`^${label}`) }));
   }
 }
@@ -54,7 +58,9 @@ describe('Case 001 investigation workflow', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: 'Explore the evidence pack.' }),
     );
-    const search = screen.getByRole('searchbox', { name: 'Search evidence records' });
+    const search = screen.getByRole('searchbox', {
+      name: 'Search evidence records',
+    });
 
     await user.type(search, 'JOB-7712');
 
@@ -86,7 +92,9 @@ describe('Case 001 investigation workflow', () => {
     await user.click(submit);
 
     expect(
-      screen.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
+      screen.getByRole('heading', {
+        name: 'Review the reasoning, not just the score.',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(screen.getAllByText(/Expected:/)).toHaveLength(5);
@@ -159,7 +167,9 @@ describe('Case 001 investigation workflow', () => {
     const escapedHtml = '\\<img src=x onerror=alert(1)\\>';
     expect(screen.getByRole('region', { name: 'Report preview' })).toHaveTextContent(escapedHtml);
     expect(screen.getByRole('region', { name: 'Report preview' }).querySelector('img')).toBeNull();
-    expect(screen.getByText(/saved only\s+in this browser/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Keep report text on this device' }),
+    ).not.toBeChecked();
   });
 
   it('awards label points without citation points when no evidence is cited', async () => {
@@ -184,6 +194,7 @@ describe('Case 001 investigation workflow', () => {
     await submitExpectedDecisions(user);
     await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
     await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Keep report text on this device' }));
     await user.type(screen.getByLabelText('Findings and rationale'), 'Saved learner note');
     unmount();
 

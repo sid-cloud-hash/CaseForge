@@ -3,6 +3,7 @@ import '../investigation/investigation.css';
 import { maximumScore } from '../../cases/grading';
 import type { CasePackage } from '../../cases/types';
 import { attemptProgress, clearAllAttempts, type Progress } from '../investigation/attempt';
+import { buildInstructorRubric } from './instructorRubric';
 import './library.css';
 
 const progressText: Record<Progress, string> = {
@@ -141,6 +142,16 @@ export default function Library({
               {progress.get(item.id) === 'not-started' ? 'Open case' : 'Resume case'}{' '}
               <span aria-hidden="true">→</span>
             </button>
+            <details>
+              <summary>Instructor materials · includes answers</summary>
+              <p>Review a learner’s report alongside the case evidence and draft answer key.</p>
+              <a
+                download={`${item.id}-v${item.version}-instructor-rubric.md`}
+                href={`data:text/markdown;charset=utf-8,${encodeURIComponent(buildInstructorRubric(item))}`}
+              >
+                Download {item.id} instructor rubric
+              </a>
+            </details>
           </li>
         ))}
       </ul>

@@ -66,7 +66,7 @@
 ## ADR-009 — Local-only learner progress
 
 - **Status:** Accepted at product-owner direction on 8 December 2026 (approval of the product assessment roadmap, item P0-2). Supersedes the "do not persist" clause of ADR-002 for browser-local storage only.
-- **Decision:** Save each in-progress attempt (step, claim decisions, evidence citations, report draft) in the learner's own browser `localStorage`, under `caseforge:attempt:<case id>@<case version>`. Nothing is transmitted. A changed case version starts a fresh attempt.
+- **Decision:** Save each in-progress attempt (step, claim decisions, evidence citations, and report draft only when local draft saving is enabled) in the learner's own browser `localStorage`, under `caseforge:attempt:<case id>@<case version>`. Nothing is transmitted. A changed case version starts a fresh attempt.
 - **Rationale:** A 25–30 minute exercise that is lost on refresh or an accidental Back is the most user-hostile defect identified in the assessment. Browser storage fixes it with no backend, account, or data-processing obligation.
 - **Safeguards:** Stored data is treated as untrusted and rebuilt field by field from known IDs and labels (`src/features/investigation/attempt.ts`). Reset needs confirmation. "Delete all saved progress" in the case library removes every CaseForge key. If storage is unavailable, the exercise still works and the UI says progress is not saved.
 - **Not changed:** No cloud saves, accounts, analytics, or cross-device sync. Those still require the ADR-002 future trigger.
