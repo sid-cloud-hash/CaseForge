@@ -11,7 +11,8 @@
 - The MVP must not require accounts or collect learner names to complete the free investigation.
 - Do not add analytics, session replay, advertising pixels, cookies for tracking, or third-party AI requests.
 - Use synthetic fixtures during development and tests.
-- Do not transmit or persist learner submissions, free-form reasoning, reports, or scores.
+- Do not transmit learner submissions, free-form reasoning, reports, or scores. Local browser storage only, validated on load as untrusted input, with a delete control (ADR-009).
+- Serve the static site with the Content Security Policy and headers in `public/_headers` (`connect-src 'none'`); keep it in step with the Tauri CSP.
 - Generate reports and downloads locally in the browser.
 - Clearly state that the practice case's feedback logic is part of the client application and is not intended to secure an examination.
 

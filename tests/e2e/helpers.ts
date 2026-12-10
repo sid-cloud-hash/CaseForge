@@ -30,6 +30,26 @@ export async function submitExpectedDecisions(page: Page) {
   }
 }
 
+export const expectedCitations: Record<string, string[]> = {
+  'CLM-01': ['EVT-1041'],
+  'CLM-02': ['EVT-1045'],
+  'CLM-03': ['EVT-1047', 'EVT-1048'],
+  'CLM-04': ['EVT-1041', 'EVT-1044'],
+  'CLM-05': ['EVT-1049', 'EVT-1050', 'EVT-1051'],
+};
+
+export async function citeExpectedEvidence(page: Page) {
+  for (const [claimId, evidenceIds] of Object.entries(expectedCitations)) {
+    const picker = page.locator('details.citation-picker', {
+      has: page.getByText(`Cite evidence for ${claimId}`),
+    });
+    await picker.locator('summary').click();
+    for (const evidenceId of evidenceIds) {
+      await picker.getByRole('checkbox', { name: new RegExp(evidenceId) }).check();
+    }
+  }
+}
+
 export async function openFeedback(page: Page) {
   await openClaimAudit(page);
   await submitExpectedDecisions(page);

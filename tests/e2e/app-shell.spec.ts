@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectedDecisions, submitExpectedDecisions } from './helpers';
+import {
+  citeExpectedEvidence,
+  expectedDecisions,
+  openClaimAudit,
+  submitExpectedDecisions,
+} from './helpers';
 
 declare global {
   interface Window {
@@ -152,6 +157,7 @@ test('completes the Case 001 evidence-to-report journey on desktop', async ({ pa
   await page.getByRole('button', { name: /Continue to claim audit/ }).click();
 
   await submitExpectedDecisions(page);
+  await citeExpectedEvidence(page);
   await page.getByRole('button', { name: /Check my analysis/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Review the reasoning, not just the score.' }),
@@ -330,11 +336,16 @@ test('completes the full learner journey using only the keyboard', async ({ page
   );
   expect(externalRequests).toEqual([]);
   const persistence = await page.evaluate(() => ({
-    localStorage: window.localStorage.length,
+    localStorageKeys: Object.keys(window.localStorage),
     sessionStorage: window.sessionStorage.length,
     cookies: document.cookie,
   }));
-  expect(persistence).toEqual({ localStorage: 0, sessionStorage: 0, cookies: '' });
+  // Progress is kept only in this browser, under one CaseForge key; nothing else is stored or sent.
+  expect(persistence).toEqual({
+    localStorageKeys: [expect.stringMatching(/^caseforge:attempt:CF-001@/)],
+    sessionStorage: 0,
+    cookies: '',
+  });
 });
 
 test('completes the learner journey at 320px without horizontal page overflow', async ({
@@ -396,6 +407,8 @@ test('keeps accent foreground contrast readable in light and dark themes', async
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
+    // The first pass saves progress; start the second pass from a fresh case.
+    await page.evaluate(() => window.localStorage.clear());
     await expectAccentContrast(page);
     await expectMutedTextContrast(page, colorScheme);
 
@@ -451,4 +464,51 @@ test('keeps accent foreground contrast readable in light and dark themes', async
       ).toBeGreaterThanOrEqual(4.5);
     }
   }
+});
+
+test('restores an in-progress case after a page reload', async ({ page }) => {
+  await openClaimAudit(page);
+  const group = page.getByRole('group', { name: 'Evidence classification for CLM-01' });
+  await group.getByRole('button', { name: /^Supported/ }).click();
+
+  await page.reload();
+  await page.getByRole('button', { name: /Start the free case/ }).click();
+
+  await expect(
+    page.getByRole('heading', { name: 'Which statements survive scrutiny?' }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('group', { name: 'Evidence classification for CLM-01' })
+      .getByRole('button', { name: /^Supported/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Progress saved in this browser only')).toBeVisible();
+});
+
+test('opens the AI agent trace case from the library', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Case library' })).toBeVisible();
+  await page
+    .getByRole('combobox', { name: 'Filter by domain' })
+    .selectOption('Cloud and AI agent audit');
+  await page.getByRole('button', { name: /CF-004/ }).click();
+  await page.getByRole('button', { name: /Begin evidence review/ }).click();
+  await page.getByRole('button', { name: /Continue to claim audit/ }).click();
+  await expect(page.getByRole('heading', { name: 'Agent investigation trace' })).toBeVisible();
+});
+
+test('downloads a versioned instructor rubric for the selected case', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).click();
+  const card = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: /CF-004/ }) });
+  await card.getByText('Instructor materials · includes answers').click();
+  const link = card.getByRole('link', { name: 'Download CF-004 instructor rubric' });
+  const pending = page.waitForEvent('download');
+  await link.click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/^CF-004-v.+-instructor-rubric\.md$/);
+  expect(await download.failure()).toBeNull();
 });

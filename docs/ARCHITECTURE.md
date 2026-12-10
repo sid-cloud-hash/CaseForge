@@ -1,14 +1,14 @@
 # CaseForge — MVP Technical Architecture
 
 **Status:** Approved initial architecture, 30 October 2026  
-**Scope:** One free, formative investigation with local report export. No user accounts or persistent learner data.
+**Scope:** A library of free, formative investigations with local report export. No user accounts; learner progress is saved only in browser storage (ADR-009, ADR-010).
 
 ## 1. Executive decision
 
 Build a **React + Vite + TypeScript** single-page application and deploy it as a static site through **Cloudflare Pages Git integration**.
 
 For the MVP:
-- No Supabase, database, backend API, Worker, authentication, analytics, payment integration, live AI, or learner-data persistence.
+- No Supabase, database, backend API, Worker, authentication, analytics, payment integration, live AI, or server-side learner data.
 - Include the first case's evidence, claim definitions, expected labels, rationale, and deterministic score logic in the versioned client application.
 - Grade locally in the browser and explain this transparently. The free case is formative learning, not a secure examination.
 - Build and export the analyst report locally as Markdown. Do not upload, store, or transmit learner notes.

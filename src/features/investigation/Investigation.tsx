@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { case001 } from '../../cases/case-001/case';
-import { gradeCase001 } from '../../cases/case-001/grading';
-import type { EvidenceDecision, EvidenceRecord } from '../../cases/case-001/types';
+import { gradeCase } from '../../cases/grading';
+import type {
+  CasePackage,
+  ClaimResult,
+  EvidenceDecision,
+  EvidenceRecord,
+  Submission,
+} from '../../cases/types';
+import {
+  clearAttempt,
+  loadAttempt,
+  newAttempt,
+  saveAttempt,
+  type Attempt,
+  type ReportDraft,
+  type StepId,
+} from './attempt';
+import { checkReport } from './reportChecks';
 import './investigation.css';
 
-type StepId = 'brief' | 'evidence' | 'claims' | 'results' | 'report';
-
 interface InvestigationProps {
+  casePackage: CasePackage;
   onBack: () => void;
-}
-
-interface ReportDraft {
-  title: string;
-  disposition: string;
-  confidence: string;
-  findings: string;
-  nextSteps: string;
-  limitations: string;
 }
 
 const steps: { id: StepId; number: string; label: string }[] = [
@@ -27,22 +32,61 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'report', number: '05', label: 'Report' },
 ];
 
-const decisionOptions: { value: EvidenceDecision; label: string; shortLabel: string }[] = [
+const decisionOptions: {
+  value: EvidenceDecision;
+  label: string;
+  shortLabel: string;
+}[] = [
   { value: 'supported', label: 'Supported', shortLabel: 'Supports the claim' },
-  { value: 'contradicted', label: 'Contradicted', shortLabel: 'Conflicts with the claim' },
-  { value: 'not-established', label: 'Not established', shortLabel: 'More evidence needed' },
+  {
+    value: 'contradicted',
+    label: 'Contradicted',
+    shortLabel: 'Conflicts with the claim',
+  },
+  {
+    value: 'not-established',
+    label: 'Not established',
+    shortLabel: 'More evidence needed',
+  },
 ];
 
-const initialReport: ReportDraft = {
-  title: 'CF-001 — Suspicious sign-in investigation',
-  disposition: 'Suspicious activity — scope remains under investigation',
-  confidence: 'High for recorded audit events; limited for human attribution and data exposure',
-  findings: '',
-  nextSteps:
-    'Preserve identity-provider, SaaS mailbox, and CRM audit records. Obtain the final export-job status, export artifact metadata, download receipts, and network egress telemetry. Verify the user statement through the organisation’s identity process.',
-  limitations:
-    'The supplied case pack does not include factor details, mailbox message-delivery traces, final export completion, download receipts, or network egress telemetry. Missing records do not prove that the activity did not occur.',
+const dispositionOptions = [
+  'Suspicious activity — scope remains under investigation',
+  'Probable malicious activity — impact not established',
+  'Insufficient evidence to determine whether the activity was authorised',
+  'Likely benign activity — further verification required',
+  'Confirmed benign activity — no further action',
+];
+
+const confidenceOptions = [
+  'High for recorded events; limited for attribution and impact',
+  'Moderate overall; several important evidence gaps remain',
+  'Low; the supplied records do not establish the full activity chain',
+];
+
+const citationCreditText: Record<ClaimResult['citationCredit'], string> = {
+  full: 'Relevant records only',
+  partial: 'Relevant records mixed with irrelevant ones',
+  none: 'No relevant record cited',
 };
+
+function submissionOf(attempt: Attempt): Submission {
+  return { decisions: attempt.decisions, citations: attempt.citations };
+}
+
+function confirmReset(): boolean {
+  return window.confirm(
+    'Reset this case? Your decisions, citations, and report draft for this case will be deleted from this browser.',
+  );
+}
+
+function offsetFrom(start: string, timestamp: string): string {
+  const seconds = Math.max(0, Math.round((Date.parse(timestamp) - Date.parse(start)) / 1000));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const sec = seconds % 60;
+  return `T+${[h, m, sec].map((part) => String(part).padStart(2, '0')).join(':')}`;
+}
 
 function formatTimestamp(timestamp: string): string {
   return new Intl.DateTimeFormat('en-GB', {
@@ -164,24 +208,35 @@ function EvidenceDetail({ record }: { record: EvidenceRecord }) {
 }
 
 function EvidenceExplorer({
+  pkg,
   selectedId,
   onSelect,
+  compact = false,
 }: {
+  pkg: CasePackage;
   selectedId: string;
   onSelect: (record: EvidenceRecord) => void;
+  compact?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
+  const [order, setOrder] = useState<'oldest' | 'newest'>('oldest');
+  const firstTimestamp = useMemo(
+    () =>
+      [...pkg.evidence].sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc))[0]
+        ?.timestampUtc ?? '',
+    [pkg],
+  );
 
   const sourceNames = useMemo(
-    () => [...new Set(case001.evidence.map((record) => record.sourceSystem))],
-    [],
+    () => [...new Set(pkg.evidence.map((record) => record.sourceSystem))],
+    [pkg],
   );
 
   const visibleRecords = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    return case001.evidence.filter((record) => {
+    const matches = pkg.evidence.filter((record) => {
       const matchesSource = sourceFilter === 'all' || record.sourceSystem === sourceFilter;
       const searchable = [
         record.id,
@@ -200,18 +255,27 @@ function EvidenceExplorer({
 
       return matchesSource && (!normalizedQuery || searchable.includes(normalizedQuery));
     });
-  }, [query, sourceFilter]);
+
+    return matches.sort((a, b) =>
+      order === 'oldest'
+        ? a.timestampUtc.localeCompare(b.timestampUtc)
+        : b.timestampUtc.localeCompare(a.timestampUtc),
+    );
+  }, [pkg, query, sourceFilter, order]);
+
+  const selected = pkg.evidence.find((record) => record.id === selectedId);
+  const titleId = compact ? 'reference-evidence-title' : 'evidence-list-title';
 
   return (
-    <div className="evidence-workspace">
-      <section aria-labelledby="evidence-list-title" className="evidence-list-panel">
+    <div className={compact ? 'evidence-workspace is-compact' : 'evidence-workspace'}>
+      <section aria-labelledby={titleId} className="evidence-list-panel">
         <div className="panel-title-row">
           <div>
             <p className="detail-kicker">Evidence pack</p>
-            <h3 id="evidence-list-title">Records and audit events</h3>
+            <h3 id={titleId}>{compact ? 'Evidence reference' : 'Records and audit events'}</h3>
           </div>
           <span aria-live="polite" className="count-chip" role="status">
-            {visibleRecords.length} / {case001.evidence.length}
+            {visibleRecords.length} / {pkg.evidence.length}
           </span>
         </div>
 
@@ -242,6 +306,16 @@ function EvidenceExplorer({
               ))}
             </select>
           </label>
+          <label className="filter-select">
+            <span className="visually-hidden">Sort by time</span>
+            <select
+              value={order}
+              onChange={(event) => setOrder(event.currentTarget.value as 'oldest' | 'newest')}
+            >
+              <option value="oldest">Oldest first</option>
+              <option value="newest">Newest first</option>
+            </select>
+          </label>
         </div>
 
         <div className="evidence-list">
@@ -256,6 +330,9 @@ function EvidenceExplorer({
               <span className="evidence-row-meta">
                 <span className="evidence-id">{record.id}</span>
                 <span>{new Date(record.timestampUtc).toISOString().slice(11, 19)} UTC</span>
+                <span className="evidence-offset">
+                  {offsetFrom(firstTimestamp, record.timestampUtc)}
+                </span>
               </span>
               <span className="evidence-row-title">{record.eventType}</span>
               <span className="evidence-row-source">{record.sourceSystem}</span>
@@ -271,32 +348,83 @@ function EvidenceExplorer({
       </section>
 
       <div className="evidence-detail-column">
-        {case001.evidence.find((record) => record.id === selectedId) ? (
-          <EvidenceDetail record={case001.evidence.find((record) => record.id === selectedId)!} />
+        {selected ? (
+          <EvidenceDetail record={selected} />
         ) : (
           <div className="empty-detail">
             Select a record to inspect its source, action, outcome, and limitations.
           </div>
         )}
-        <aside className="evidence-method-note">
-          <span aria-hidden="true">i</span>
-          <p>
-            Evidence is presented as supplied. A record can establish that an event was logged
-            without proving the human intent or downstream impact.
-          </p>
-        </aside>
+        {!compact && (
+          <aside className="evidence-method-note">
+            <span aria-hidden="true">i</span>
+            <p>
+              Evidence is presented as supplied. A record can establish that an event was logged
+              without proving the human intent or downstream impact. T+ shows time since the first
+              record in the pack.
+            </p>
+          </aside>
+        )}
       </div>
     </div>
   );
 }
 
+function AgentTrace({ pkg }: { pkg: CasePackage }) {
+  if (!pkg.agentTrace?.length) return null;
+  return (
+    <section aria-labelledby="agent-trace-title" className="agent-trace">
+      <div className="simulated-triage-heading">
+        <div>
+          <p className="detail-kicker">Simulated agent tool use</p>
+          <h3 id="agent-trace-title">Agent investigation trace</h3>
+        </div>
+        <span className="draft-chip">Prewritten simulation</span>
+      </div>
+      <p className="agent-trace-note">
+        Check each step against the evidence: did the tool return what the agent says, and does each
+        cited record say what the agent claims?
+      </p>
+      <ol>
+        {pkg.agentTrace.map((step) => (
+          <li key={step.id}>
+            <p className="agent-trace-step">
+              <span className="evidence-id">{step.id}</span> <strong>{step.tool}</strong>
+            </p>
+            <dl className="detail-grid">
+              <div>
+                <dt>Input</dt>
+                <dd>{step.input}</dd>
+              </div>
+              <div>
+                <dt>Output</dt>
+                <dd>{step.output}</dd>
+              </div>
+              <div>
+                <dt>Agent cites</dt>
+                <dd>{step.citedEvidenceIds.length ? step.citedEvidenceIds.join(', ') : 'None'}</dd>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function ClaimReview({
-  decisions,
+  pkg,
+  attempt,
   onDecision,
+  onCitations,
 }: {
-  decisions: Partial<Record<string, EvidenceDecision>>;
+  pkg: CasePackage;
+  attempt: Attempt;
   onDecision: (claimId: string, decision: EvidenceDecision) => void;
+  onCitations: (claimId: string, evidenceIds: string[]) => void;
 }) {
+  const { decisions, citations } = attempt;
+
   return (
     <div className="claim-review">
       <aside className="simulated-triage">
@@ -310,12 +438,14 @@ function ClaimReview({
           </div>
           <span className="draft-chip">Prewritten simulation</span>
         </div>
-        <p>{case001.triageSummary.text}</p>
+        <p>{pkg.triageSummary.text}</p>
         <small>
           No live AI model produced this text. Your task is to test each statement against the
           evidence.
         </small>
       </aside>
+
+      <AgentTrace pkg={pkg} />
 
       <div className="claim-review-heading">
         <div>
@@ -323,115 +453,163 @@ function ClaimReview({
           <h3>Assess each statement independently</h3>
         </div>
         <span className="count-chip">
-          {Object.keys(decisions).length} / {case001.claims.length} reviewed
+          {Object.keys(decisions).length} / {pkg.claims.length} reviewed
         </span>
       </div>
 
       <div className="claim-list">
-        {case001.claims.map((claim, index) => (
-          <fieldset className="claim-card" key={claim.id}>
-            <legend>
-              <span className="claim-number">{String(index + 1).padStart(2, '0')}</span>
-              <span>{claim.statement}</span>
-            </legend>
-            <p className="claim-learning-focus">{claim.context}</p>
-            <div
-              aria-label={`Evidence classification for ${claim.id}`}
-              className="decision-options"
-              role="group"
-            >
-              {decisionOptions.map((option) => (
-                <button
-                  aria-pressed={decisions[claim.id] === option.value}
-                  className={
-                    decisions[claim.id] === option.value
-                      ? 'decision-button is-chosen'
-                      : 'decision-button'
-                  }
-                  key={option.value}
-                  onClick={() => onDecision(claim.id, option.value)}
-                  type="button"
-                >
-                  <span>{option.label}</span>
-                  <small>{option.shortLabel}</small>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        ))}
+        {pkg.claims.map((claim, index) => {
+          const cited = citations[claim.id] ?? [];
+          return (
+            <fieldset className="claim-card" key={claim.id}>
+              <legend>
+                <span className="claim-number">{String(index + 1).padStart(2, '0')}</span>
+                <span>{claim.statement}</span>
+              </legend>
+              <p className="claim-learning-focus">{claim.context}</p>
+              <div
+                aria-label={`Evidence classification for ${claim.id}`}
+                className="decision-options"
+                role="group"
+              >
+                {decisionOptions.map((option) => (
+                  <button
+                    aria-pressed={decisions[claim.id] === option.value}
+                    className={
+                      decisions[claim.id] === option.value
+                        ? 'decision-button is-chosen'
+                        : 'decision-button'
+                    }
+                    key={option.value}
+                    onClick={() => onDecision(claim.id, option.value)}
+                    type="button"
+                  >
+                    <span>{option.label}</span>
+                    <small>{option.shortLabel}</small>
+                  </button>
+                ))}
+              </div>
+              <details className="citation-picker">
+                <summary>
+                  Cite evidence for {claim.id}{' '}
+                  <span className="count-chip">{cited.length} cited</span>
+                </summary>
+                <div className="citation-options">
+                  {pkg.evidence.map((record) => (
+                    <label key={record.id}>
+                      <input
+                        checked={cited.includes(record.id)}
+                        onChange={(event) =>
+                          onCitations(
+                            claim.id,
+                            event.currentTarget.checked
+                              ? [...cited, record.id]
+                              : cited.filter((id) => id !== record.id),
+                          )
+                        }
+                        type="checkbox"
+                      />
+                      <span className="evidence-id">{record.id}</span> {record.eventType}
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </fieldset>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 function ResultsView({
-  decisions,
+  pkg,
+  attempt,
   onOpenEvidence,
   onContinue,
   onRetry,
 }: {
-  decisions: Partial<Record<string, EvidenceDecision>>;
+  pkg: CasePackage;
+  attempt: Attempt;
   onOpenEvidence: (evidenceId: string) => void;
   onContinue: () => void;
   onRetry: () => void;
 }) {
-  const result = gradeCase001(decisions);
-  const correctPercentage = result.score ?? 0;
+  const result = gradeCase(pkg, submissionOf(attempt));
+  const percentage = result.score === null ? 0 : (result.score / result.maximumScore) * 100;
 
   return (
     <section aria-labelledby="results-title" className="results-view">
       <div className="results-summary">
         <div
           className="score-ring"
-          style={{ '--score-angle': `${correctPercentage * 3.6}deg` } as CSSProperties}
+          style={{ '--score-angle': `${percentage * 3.6}deg` } as CSSProperties}
         >
           <div>
             <strong>{result.score}</strong>
-            <span> / 100</span>
+            <span> / {result.maximumScore}</span>
           </div>
         </div>
         <div className="results-copy">
           <p className="detail-kicker">Your evidence review</p>
           <h3 id="results-title">
-            {result.score === 100
-              ? 'Careful work. Every label matched.'
-              : result.score !== null && result.score >= 60
+            {percentage === 100
+              ? 'Careful work. Every label and citation matched.'
+              : percentage >= 60
                 ? 'Good start. Review the evidence gaps.'
                 : 'Revisit the evidence before drawing conclusions.'}
           </h3>
           <p>
-            You matched {result.correctCount} of {result.claimCount} expected classifications. This
-            score measures decisions against this formative exercise rubric only; it does not
-            measure professional competence.
+            You matched {result.correctCount} of {result.claimCount} expected classifications.{' '}
+            {pkg.scoring.method} This score measures this formative exercise rubric only; it does
+            not measure professional competence.
           </p>
         </div>
       </div>
 
       <div className="feedback-list">
-        {case001.claims.map((claim) => {
-          const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
-          const submitted = decisions[claim.id];
-          const correct = submitted === answer?.expectedDecision;
+        {pkg.claims.map((claim) => {
+          const answer = pkg.answerKey.find((entry) => entry.claimId === claim.id);
+          const claimResult = result.results.find((entry) => entry.claimId === claim.id);
 
-          if (!answer) {
+          if (!answer || !claimResult) {
             return null;
           }
+
+          const submitted = claimResult.submittedDecision;
 
           return (
             <article className="feedback-card" key={claim.id}>
               <div className="feedback-card-heading">
                 <span
-                  className={correct ? 'feedback-status is-correct' : 'feedback-status is-review'}
+                  className={
+                    claimResult.correct ? 'feedback-status is-correct' : 'feedback-status is-review'
+                  }
                 >
-                  {correct ? 'Matched' : 'Review'}
+                  {claimResult.correct ? 'Matched' : 'Review'}
                 </span>
-                <span className="feedback-claim-id">{claim.id}</span>
+                <span className="feedback-claim-id">
+                  {claim.id} · {claimResult.points} /{' '}
+                  {pkg.scoring.labelPoints + pkg.scoring.citationPoints} points
+                </span>
               </div>
               <h4>{claim.statement}</h4>
               <p className="feedback-decision">
                 Your label: <strong>{submitted ? labelText(submitted) : 'Not answered'}</strong>
                 <span aria-hidden="true"> · </span>
                 Expected: <strong>{labelText(answer.expectedDecision)}</strong>
+              </p>
+              <p className="feedback-decision">
+                Your citations:{' '}
+                <strong>
+                  {claimResult.matchedCitations.length + claimResult.extraCitations.length
+                    ? [...claimResult.matchedCitations, ...claimResult.extraCitations].join(', ')
+                    : 'None'}
+                </strong>
+                <span aria-hidden="true"> · </span>
+                {citationCreditText[claimResult.citationCredit]}
+                {claimResult.extraCitations.length > 0 &&
+                  ` (not relied on by the answer key: ${claimResult.extraCitations.join(', ')})`}
               </p>
               <p>{answer.rationale}</p>
               <div className="feedback-limit">
@@ -467,36 +645,45 @@ function ResultsView({
   );
 }
 
-function buildReportMarkdown(
-  draft: ReportDraft,
-  decisions: Partial<Record<string, EvidenceDecision>>,
-  score: number | null,
-): string {
-  const claimLines = case001.claims.map((claim) => {
-    const answer = case001.answerKey.find((entry) => entry.claimId === claim.id);
-    const decision = decisions[claim.id];
-    const citations = answer?.evidenceIds.join(', ') ?? 'None';
+function buildReportMarkdown(pkg: CasePackage, attempt: Attempt): string {
+  const draft = attempt.report;
+  const result = gradeCase(pkg, submissionOf(attempt));
+  const submitted = attempt.isSubmitted && result.complete;
+  const possiblePoints = pkg.scoring.labelPoints + pkg.scoring.citationPoints;
+  const claimLines = pkg.claims.map((claim, index) => {
+    const graded = result.results[index];
+    const answer = pkg.answerKey.find((entry) => entry.claimId === claim.id);
+    const decision = attempt.decisions[claim.id];
+    const cited = attempt.citations[claim.id] ?? [];
     return [
       `### ${claim.id} — ${escapeMarkdown(claim.statement)}`,
       `- Analyst decision: ${decision ? labelText(decision) : 'Not reviewed'}`,
-      `- Evidence references: ${citations}`,
-      `- Exercise rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
+      `- Evidence cited by analyst: ${cited.length ? cited.join(', ') : 'None'}`,
+      ...(submitted && graded
+        ? [
+            `- Practice rubric: ${graded.points}/${possiblePoints} points`,
+            `- Expected decision: ${labelText(graded.expectedDecision)}`,
+            `- Citation feedback: ${citationCreditText[graded.citationCredit]}`,
+          ]
+        : []),
+      `- Answer-key evidence: ${answer?.evidenceIds.join(', ') ?? 'None'}`,
+      `- Answer-key rationale: ${escapeMarkdown(answer?.rationale ?? 'Not available')}`,
     ].join('\n');
   });
 
   return [
     `# ${escapeMarkdown(draft.title || 'CaseForge investigation report')}`,
     '',
-    `- Case: ${case001.id} · ${case001.title} · version ${case001.version}`,
+    `- Case: ${pkg.id} · ${escapeMarkdown(pkg.title)} · version ${pkg.version}`,
     '- Scenario: Fictional, synthetic training data only',
     '- Prepared in: CaseForge formative investigation exercise',
-    `- Claim-label score: ${score === null ? 'Not submitted' : `${score}/100 (practice rubric only)`}`,
+    `- Exercise score: ${!submitted ? 'Not submitted' : `${result.score}/${result.maximumScore} (practice rubric only)`}`,
     '',
     '## Assessment',
-    escapeMarkdown(draft.disposition),
+    escapeMarkdown(draft.disposition || 'Not provided.'),
     '',
     '## Confidence',
-    escapeMarkdown(draft.confidence),
+    escapeMarkdown(draft.confidence || 'Not provided.'),
     '',
     '## Findings and rationale',
     escapeMarkdown(draft.findings || 'Not provided.'),
@@ -517,27 +704,31 @@ function buildReportMarkdown(
 }
 
 function ReportBuilder({
-  draft,
+  pkg,
+  attempt,
   onChange,
-  decisions,
+  onRememberReport,
   onBack,
   onRestart,
 }: {
-  draft: ReportDraft;
+  pkg: CasePackage;
+  attempt: Attempt;
   onChange: (field: keyof ReportDraft, value: string) => void;
-  decisions: Partial<Record<string, EvidenceDecision>>;
+  onRememberReport: (enabled: boolean) => void;
   onBack: () => void;
   onRestart: () => void;
 }) {
-  const result = gradeCase001(decisions);
-  const markdown = buildReportMarkdown(draft, decisions, result.score);
+  const draft = attempt.report;
+  const markdown = buildReportMarkdown(pkg, attempt);
+  const checks = checkReport(pkg, draft);
+  const guidance = pkg.reportGuidance;
   const [downloadStatus, setDownloadStatus] = useState('');
 
   function handleDownload() {
-    const filename = `${safeFilename(case001.id)}-analyst-report.md`;
+    const filename = `${safeFilename(pkg.id)}-analyst-report.md`;
     downloadMarkdown(filename, markdown);
     setDownloadStatus(
-      'Markdown report downloaded. Your notes were not uploaded or saved by CaseForge.',
+      'Markdown report downloaded. Your notes stay in this browser and were not uploaded.',
     );
   }
 
@@ -547,10 +738,23 @@ function ReportBuilder({
         <p className="detail-kicker">Local report workspace</p>
         <h3>Write a report another analyst can challenge.</h3>
         <p>
-          Keep observations separate from inference. Your report is generated and downloaded in this
-          browser; CaseForge does not transmit or persist these notes.
+          Cite evidence IDs and explain what the records establish. Export your report before
+          leaving or choose to keep a draft on this device.
         </p>
       </div>
+
+      <label>
+        <input
+          checked={attempt.rememberReport}
+          onChange={(event) => onRememberReport(event.target.checked)}
+          type="checkbox"
+        />{' '}
+        Keep report text on this device
+      </label>
+      <p>
+        Anyone using this browser profile can reopen a saved draft. Uncheck to remove its saved
+        text.
+      </p>
 
       <div className="report-layout">
         <form
@@ -574,12 +778,10 @@ function ReportBuilder({
               value={draft.disposition}
               onChange={(event) => onChange('disposition', event.currentTarget.value)}
             >
-              <option>Suspicious activity — scope remains under investigation</option>
-              <option>Probable unauthorised account activity — impact not established</option>
-              <option>
-                Insufficient evidence to determine whether the activity was authorised
-              </option>
-              <option>Likely benign activity — further verification required</option>
+              <option value="">Choose an assessment…</option>
+              {dispositionOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -588,11 +790,10 @@ function ReportBuilder({
               value={draft.confidence}
               onChange={(event) => onChange('confidence', event.currentTarget.value)}
             >
-              <option>
-                High for recorded audit events; limited for human attribution and data exposure
-              </option>
-              <option>Moderate overall; several important evidence gaps remain</option>
-              <option>Low; the supplied records do not establish the full activity chain</option>
+              <option value="">Choose a confidence level…</option>
+              {confidenceOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -612,6 +813,7 @@ function ReportBuilder({
               rows={4}
               value={draft.nextSteps}
               onChange={(event) => onChange('nextSteps', event.currentTarget.value)}
+              placeholder="Which records would you request or preserve next, and why?"
             />
           </label>
           <label>
@@ -621,8 +823,27 @@ function ReportBuilder({
               rows={4}
               value={draft.limitations}
               onChange={(event) => onChange('limitations', event.currentTarget.value)}
+              placeholder="Which sources are missing? What can the evidence not establish?"
             />
           </label>
+
+          <section aria-labelledby="report-checks-title" className="report-checks">
+            <h4 id="report-checks-title">Report checks</h4>
+            <p className="report-checks-note">
+              Automatic, rule-based checks for missing citations and overclaims. They do not score
+              your report and can miss problems.
+            </p>
+            {checks.length === 0 ? (
+              <p role="status">No issues found by the automatic checks.</p>
+            ) : (
+              <ul>
+                {checks.map((check) => (
+                  <li key={check.id}>{check.message}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <div className="report-form-actions">
             <button className="button-secondary" onClick={onBack} type="button">
               Back to feedback
@@ -634,6 +855,20 @@ function ReportBuilder({
           <p aria-live="polite" className="download-status">
             {downloadStatus}
           </p>
+
+          <details className="reference-report">
+            <summary>Compare with a reference report (open after writing your own)</summary>
+            <dl>
+              <dt>Assessment</dt>
+              <dd>{guidance.referenceAssessment}</dd>
+              <dt>Confidence</dt>
+              <dd>{guidance.referenceConfidence}</dd>
+              <dt>Next steps</dt>
+              <dd>{guidance.referenceNextSteps}</dd>
+              <dt>Limitations</dt>
+              <dd>{guidance.referenceLimitations}</dd>
+            </dl>
+          </details>
         </form>
 
         <section aria-label="Report preview" className="report-preview">
@@ -657,16 +892,14 @@ function ReportBuilder({
   );
 }
 
-export default function Investigation({ onBack }: InvestigationProps) {
-  const [step, setStep] = useState<StepId>('brief');
-  const [selectedEvidenceId, setSelectedEvidenceId] = useState(case001.evidence[0]?.id ?? '');
-  const [decisions, setDecisions] = useState<Partial<Record<string, EvidenceDecision>>>({});
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [reportDraft, setReportDraft] = useState<ReportDraft>(initialReport);
+export default function Investigation({ casePackage: pkg, onBack }: InvestigationProps) {
+  const [restored] = useState(() => loadAttempt(pkg));
+  const [attempt, setAttempt] = useState<Attempt>(() => restored ?? newAttempt(pkg));
+  const [storageStatus, setStorageStatus] = useState(restored ? 'saved' : 'ready');
+  const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
 
   const currentIndex = steps.findIndex((item) => item.id === step);
   const answeredCount = Object.keys(decisions).length;
-  const result = isSubmitted ? gradeCase001(decisions) : null;
 
   useEffect(() => {
     const selector =
@@ -679,34 +912,47 @@ export default function Investigation({ onBack }: InvestigationProps) {
     document.querySelector<HTMLElement>(selector)?.focus();
   }, [step]);
 
+  function update(patch: Partial<Attempt>) {
+    const next = { ...attempt, ...patch };
+    setAttempt(next);
+    setStorageStatus(saveAttempt(pkg, next) ? 'saved' : 'error');
+  }
+
+  function setStep(next: StepId) {
+    update({ step: next });
+  }
+
   function chooseDecision(claimId: string, decision: EvidenceDecision) {
-    setDecisions((current) => ({ ...current, [claimId]: decision }));
-    setIsSubmitted(false);
+    update({ decisions: { ...attempt.decisions, [claimId]: decision }, isSubmitted: false });
+  }
+
+  function chooseCitations(claimId: string, evidenceIds: string[]) {
+    update({ citations: { ...attempt.citations, [claimId]: evidenceIds }, isSubmitted: false });
   }
 
   function resetCase() {
-    setStep('brief');
-    setDecisions({});
-    setIsSubmitted(false);
-    setSelectedEvidenceId(case001.evidence[0]?.id ?? '');
-    setReportDraft(initialReport);
+    if (!confirmReset()) return;
+    if (!clearAttempt(pkg)) {
+      setStorageStatus('resetFailed');
+      return;
+    }
+    setStorageStatus('ready');
+    setAttempt(newAttempt(pkg));
   }
 
   function changeReport(field: keyof ReportDraft, value: string) {
-    setReportDraft((current) => ({ ...current, [field]: value }));
+    update({ report: { ...attempt.report, [field]: value } });
   }
 
   function openEvidence(evidenceId: string) {
-    setSelectedEvidenceId(evidenceId);
-    setStep('evidence');
+    update({ selectedEvidenceId: evidenceId, step: 'evidence' });
   }
 
   function submitClaims() {
-    if (answeredCount !== case001.claims.length) {
+    if (answeredCount !== pkg.claims.length) {
       return;
     }
-    setIsSubmitted(true);
-    setStep('results');
+    update({ isSubmitted: true, step: 'results' });
   }
 
   return (
@@ -714,20 +960,29 @@ export default function Investigation({ onBack }: InvestigationProps) {
       <div className="investigation-heading">
         <div>
           <button className="back-link" onClick={onBack} type="button">
-            ← Back to CaseForge
+            ← Back to case library
           </button>
           <p className="detail-kicker">
-            Free formative case · {case001.id} · v{case001.version}
+            Formative case · {pkg.id} · v{pkg.version} · {pkg.domain}
           </p>
           <h1 id="investigation-title" tabIndex={-1}>
-            {case001.title}
+            {pkg.title}
           </h1>
-          <p className="investigation-subtitle">{case001.scenario}</p>
+          <p className="investigation-subtitle">{pkg.scenario}</p>
         </div>
         <div className="case-status-stack">
           <span className="draft-chip">Draft · practitioner review pending</span>
-          <span className="privacy-chip">
-            <span aria-hidden="true" /> Browser-only practice
+          <span aria-live="polite" className="privacy-chip">
+            <span aria-hidden="true" />{' '}
+            {
+              {
+                resetFailed:
+                  'Could not delete saved progress. Your current work is still open. Try resetting again.',
+                ready: 'Progress stays in this browser',
+                saved: 'Progress saved in this browser only',
+                error: 'Browser storage unavailable · changes could not be saved',
+              }[storageStatus]
+            }
           </span>
         </div>
       </div>
@@ -769,9 +1024,9 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <article className="brief-main">
             <p className="detail-kicker">Scenario briefing</p>
             <h2 tabIndex={-1}>Start with what is known.</h2>
-            <p>{case001.scenario}</p>
+            <p>{pkg.scenario}</p>
             <div className="objective-grid">
-              {case001.learningObjectives.map((objective, index) => (
+              {pkg.learningObjectives.map((objective, index) => (
                 <div className="objective-item" key={objective}>
                   <span>{String(index + 1).padStart(2, '0')}</span>
                   <p>{objective}</p>
@@ -780,7 +1035,7 @@ export default function Investigation({ onBack }: InvestigationProps) {
             </div>
             <div className="brief-callout">
               <strong>Training boundary</strong>
-              <p>{case001.syntheticNotice}</p>
+              <p>{pkg.syntheticNotice}</p>
               <p>
                 This case is a draft awaiting independent SOC practitioner review. It is not a
                 certification or a high-stakes assessment.
@@ -793,19 +1048,21 @@ export default function Investigation({ onBack }: InvestigationProps) {
           <aside className="brief-aside">
             <div className="brief-stat">
               <span>Evidence records</span>
-              <strong>{case001.evidence.length}</strong>
+              <strong>{pkg.evidence.length}</strong>
             </div>
             <div className="brief-stat">
               <span>Claims to review</span>
-              <strong>{case001.claims.length}</strong>
+              <strong>{pkg.claims.length}</strong>
             </div>
             <div className="brief-stat">
               <span>Estimated time</span>
-              <strong>{case001.estimatedMinutes} min</strong>
+              <strong>{pkg.estimatedMinutes} min</strong>
             </div>
             <div className="brief-stat">
               <span>Exercise score</span>
-              <strong>{case001.scoring.maximumScore}</strong>
+              <strong>
+                {pkg.claims.length * (pkg.scoring.labelPoints + pkg.scoring.citationPoints)}
+              </strong>
               <small>Points · formative rubric</small>
             </div>
             <div className="brief-aside-note">
@@ -830,11 +1087,12 @@ export default function Investigation({ onBack }: InvestigationProps) {
                 inspect its fields.
               </p>
             </div>
-            <span className="count-chip">{case001.evidence.length} synthetic records</span>
+            <span className="count-chip">{pkg.evidence.length} synthetic records</span>
           </div>
           <EvidenceExplorer
+            pkg={pkg}
             selectedId={selectedEvidenceId}
-            onSelect={(record) => setSelectedEvidenceId(record.id)}
+            onSelect={(record) => update({ selectedEvidenceId: record.id })}
           />
           <div className="step-footer">
             <span>Keep observations separate from assumptions.</span>
@@ -852,20 +1110,38 @@ export default function Investigation({ onBack }: InvestigationProps) {
               <p className="detail-kicker">Step 03 · Challenge the triage</p>
               <h2 tabIndex={-1}>Which statements survive scrutiny?</h2>
               <p>
-                Choose one classification for each claim. You can revisit the evidence before
-                submitting.
+                Choose one classification for each claim and cite the records you relied on. The
+                evidence reference stays beside the claims.
               </p>
             </div>
             <span className="count-chip">
-              {answeredCount} / {case001.claims.length} decisions
+              {answeredCount} / {pkg.claims.length} decisions
             </span>
           </div>
-          <ClaimReview decisions={decisions} onDecision={chooseDecision} />
+          <div className="claims-workspace">
+            <ClaimReview
+              attempt={attempt}
+              onCitations={chooseCitations}
+              onDecision={chooseDecision}
+              pkg={pkg}
+            />
+            <aside aria-label="Evidence reference" className="claims-evidence">
+              <EvidenceExplorer
+                compact
+                pkg={pkg}
+                selectedId={selectedEvidenceId}
+                onSelect={(record) => update({ selectedEvidenceId: record.id })}
+              />
+            </aside>
+          </div>
           <div className="step-footer">
-            <span>20 points per exact label match · no partial credit for this exercise.</span>
+            <span>
+              {pkg.scoring.labelPoints} points per expected label · {pkg.scoring.citationPoints} per
+              claim for relevant citations.
+            </span>
             <button
               className="button-primary"
-              disabled={answeredCount !== case001.claims.length}
+              disabled={answeredCount !== pkg.claims.length}
               onClick={submitClaims}
               type="button"
             >
@@ -873,14 +1149,14 @@ export default function Investigation({ onBack }: InvestigationProps) {
             </button>
           </div>
           <p aria-live="polite" className="step-hint">
-            {answeredCount === case001.claims.length
+            {answeredCount === pkg.claims.length
               ? 'All claims have a decision. You can submit your analysis.'
-              : `${case001.claims.length - answeredCount} more ${case001.claims.length - answeredCount === 1 ? 'decision' : 'decisions'} required before feedback is shown.`}
+              : `${pkg.claims.length - answeredCount} more ${pkg.claims.length - answeredCount === 1 ? 'decision' : 'decisions'} required before feedback is shown.`}
           </p>
         </div>
       )}
 
-      {step === 'results' && isSubmitted && result && (
+      {step === 'results' && isSubmitted && (
         <div className="step-content">
           <div className="step-intro">
             <div>
@@ -891,13 +1167,14 @@ export default function Investigation({ onBack }: InvestigationProps) {
                 answer key.
               </p>
             </div>
-            <span className="count-chip">Submitted locally</span>
+            <span className="count-chip">Checked locally</span>
           </div>
           <ResultsView
-            decisions={decisions}
+            attempt={attempt}
             onContinue={() => setStep('report')}
             onOpenEvidence={openEvidence}
             onRetry={resetCase}
+            pkg={pkg}
           />
         </div>
       )}
@@ -909,11 +1186,12 @@ export default function Investigation({ onBack }: InvestigationProps) {
             Build your analyst report.
           </h2>
           <ReportBuilder
-            decisions={decisions}
-            draft={reportDraft}
+            attempt={attempt}
             onBack={() => setStep('results')}
             onChange={changeReport}
+            onRememberReport={(enabled) => update({ rememberReport: enabled })}
             onRestart={resetCase}
+            pkg={pkg}
           />
         </div>
       )}

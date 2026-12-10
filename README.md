@@ -4,11 +4,40 @@
 
 CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
 
-> **Current status:** One synthetic, formative Case 001 investigation is implemented, including evidence review, claim feedback, and local Markdown report export. The case is still a draft pending independent SOC practitioner review.
+> **Current status:** Four synthetic, formative cases are implemented (identity/SaaS, email and endpoint, endpoint, and an AI agent tool-trace audit), with a case library, evidence citation per claim, a label-and-citation scoring rubric, deterministic report checks, local progress recovery with optional draft saving, and local Markdown report export. Every case is a draft pending independent SOC practitioner review.
+
+## Intended users and problem
+
+CaseForge is built for aspiring SOC analysts, early-career defenders, and instructors who need structured practice in evidence-backed incident reasoning. It addresses a common gap in training: confident triage summaries are often accepted without proving whether claims are supported, contradicted, or still unknown.
+
+## Core capabilities available today
+
+- Find a synthetic investigation by keyword, domain and saved progress.
+- Review a compact evidence pack with source filters and record-level details.
+- Assess triage claims as supported, contradicted, or not established.
+- Receive rubric-based feedback linked to the supplied evidence.
+- Export a Markdown report with learner citations, evidence limitations and per-claim scoring for submitted work.
+- Open the instructor rubric from a case card and download the version-matched answer key for a debrief.
+- Run locally with no account, backend API, or cloud persistence.
+
+## Investigation workflow (current MVP)
+
+1. Start Case 001 from the overview or choose a scenario from the case library.
+2. Read the case briefing and claim set.
+3. Inspect and filter evidence records.
+4. Evaluate each claim against evidence.
+5. Review feedback, score, and rationale.
+6. Draft conclusions and export the report locally.
+
+## Screenshots from the original CF-001 workflow
+
+![CaseForge overview](docs/images/overview.png)
+![Evidence explorer](docs/images/evidence-explorer.png)
+![Claim audit](docs/images/claim-audit.png)
 
 ## Approved product direction
 
-The MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers are inspectable by design; the exercise is not a secure exam or professional certification.
+Each formative investigation follows the same workflow: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers are inspectable by design; the exercise is not a secure exam or professional certification.
 
 The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments, analytics, live AI provider, or real security telemetry.
 
@@ -21,6 +50,11 @@ The MVP has no backend, Worker, database, authentication, cloud-saved learner da
 - GitHub Actions for checks on pull requests and pushes to main.
 - Static Cloudflare Pages hosting is the planned deployment target; this repository does not configure deployment.
 - Optional Windows x64 desktop distribution through Tauri 2 and an unsigned NSIS installer artifact.
+
+## Supported platforms
+
+- **Web demo/runtime:** modern Chromium/Firefox/WebKit browsers (validated in this repository via Playwright Chromium checks).
+- **Desktop package:** Windows x64 (Tauri 2, unsigned NSIS installer artifact).
 
 ## Requirements
 
@@ -35,6 +69,8 @@ npm run dev
 ```
 
 The Vite development server prints its local URL when ready.
+
+For a guided five-minute demonstration script, use [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
 
 ## Checks
 
@@ -66,7 +102,9 @@ installer is substituted. See
 [docs/QUALITY_IMPROVEMENT.md](docs/QUALITY_IMPROVEMENT.md) for the scorecard,
 baseline method, improvement ledger, and limitations, and
 [docs/LEARNER_FEEDBACK_PROTOCOL.md](docs/LEARNER_FEEDBACK_PROTOCOL.md) for
-voluntary human feedback guidance.
+voluntary human feedback guidance. Use
+[docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) as the consolidated
+demo/public release gate checklist.
 
 To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run `npm run test:watch`. To serve the built site locally, run `npm run preview`.
 
@@ -97,9 +135,17 @@ The repeatable ChatGPT + GitHub Copilot workflow, responsibilities, review gates
 
 - Use synthetic case data only; never commit secrets or real incident data.
 - Treat user-entered content as untrusted and render it safely.
-- Learner answers, notes, scores, and report text must remain local and must not be persisted or transmitted.
+- Learner answers, notes, scores, and report text must remain local. They are saved only in browser storage and are never transmitted.
 - Clearly distinguish implemented functionality from planned roadmap work.
 - Independent SOC practitioner review is required before commercial release.
+
+## Known limitations
+
+- The library includes four draft synthetic cases.
+- Answer logic is inspectable by design and is not exam-grade secrecy.
+- No hosted account system, cloud persistence, analytics, payment flow, or live AI provider is implemented.
+- Windows installer artifacts are unsigned and intended for internal/demo evaluation.
+- Manual screen-reader validation and independent SOC practitioner content review are still required before public release claims.
 
 ## Product boundary
 
