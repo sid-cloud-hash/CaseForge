@@ -944,6 +944,16 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
     update({ report: { ...attempt.report, [field]: value } });
   }
 
+  function changeReportPersistence(enabled: boolean) {
+    const next = { ...attempt, rememberReport: enabled };
+    if (!saveAttempt(pkg, next)) {
+      setStorageStatus(enabled ? 'reportSaveFailed' : 'reportRemovalFailed');
+      return;
+    }
+    setAttempt(next);
+    setStorageStatus('saved');
+  }
+
   function openEvidence(evidenceId: string) {
     update({ selectedEvidenceId: evidenceId, step: 'evidence' });
   }
@@ -978,6 +988,10 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
               {
                 resetFailed:
                   'Could not delete saved progress. Your current work is still open. Try resetting again.',
+                reportSaveFailed:
+                  'Could not save report text on this device. Your report is still open. Try again.',
+                reportRemovalFailed:
+                  'Could not remove saved report text. It may still be on this device. Try again.',
                 ready: 'Progress stays in this browser',
                 saved: 'Progress saved in this browser only',
                 error: 'Browser storage unavailable · changes could not be saved',
@@ -1189,7 +1203,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
             attempt={attempt}
             onBack={() => setStep('results')}
             onChange={changeReport}
-            onRememberReport={(enabled) => update({ rememberReport: enabled })}
+            onRememberReport={changeReportPersistence}
             onRestart={resetCase}
             pkg={pkg}
           />
