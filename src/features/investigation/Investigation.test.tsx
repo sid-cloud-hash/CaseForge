@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { case001 } from '../../cases/case-001/case';
 import Investigation from './Investigation';
-import { storageKey } from './attempt';
+import { newAttempt, saveAttempt, storageKey } from './attempt';
 
 const view = () => <Investigation casePackage={case001} onBack={() => undefined} />;
 
@@ -38,6 +38,17 @@ async function submitExpectedDecisions(user: ReturnType<typeof userEvent.setup>)
     });
     await user.click(within(group).getByRole('button', { name: new RegExp(`^${label}`) }));
   }
+}
+
+function startWithReport(rememberReport: boolean) {
+  const attempt = newAttempt(case001);
+  attempt.step = 'report';
+  attempt.isSubmitted = true;
+  attempt.rememberReport = rememberReport;
+  for (const answer of case001.answerKey) {
+    attempt.decisions[answer.claimId] = answer.expectedDecision;
+  }
+  expect(saveAttempt(case001, attempt)).toBe(true);
 }
 
 describe('Case 001 investigation workflow', () => {
@@ -234,6 +245,65 @@ describe('Case 001 investigation workflow', () => {
 
     expect(screen.getByLabelText('Findings and rationale')).toHaveValue('Saved learner note');
     expect(screen.getByText('Progress saved in this browser only')).toBeInTheDocument();
+  });
+
+  it('keeps a saved report opted in when removal fails and lets the learner retry', async () => {
+    const user = userEvent.setup();
+    startWithReport(true);
+    const { unmount } = render(view());
+    const checkbox = screen.getByRole('checkbox', { name: 'Keep report text on this device' });
+    const findings = screen.getByLabelText('Findings and rationale');
+    await user.type(findings, 'Saved learner note');
+    const key = storageKey(case001);
+    const saved = window.localStorage.getItem(key);
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Storage access denied');
+    });
+    await user.click(checkbox);
+
+    expect(checkbox).toBeChecked();
+    expect(findings).toHaveValue('Saved learner note');
+    expect(window.localStorage.getItem(key)).toBe(saved);
+    expect(screen.getByText(/Could not remove saved report text/)).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
+
+    await user.click(checkbox);
+
+    expect(checkbox).not.toBeChecked();
+    expect(findings).toHaveValue('Saved learner note');
+    expect(window.localStorage.getItem(key)).not.toContain('Saved learner note');
+    unmount();
+    render(view());
+    expect(screen.getByLabelText('Findings and rationale')).toHaveValue('');
+  });
+
+  it('keeps report saving off after a failed opt-in and preserves the session draft', async () => {
+    const user = userEvent.setup();
+    startWithReport(false);
+    render(view());
+    const checkbox = screen.getByRole('checkbox', { name: 'Keep report text on this device' });
+    const findings = screen.getByLabelText('Findings and rationale');
+    await user.type(findings, 'Session learner note');
+
+    const storageWrite = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Storage access denied');
+    });
+    await user.click(checkbox);
+
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText(/Could not save report text on this device/)).toBeVisible();
+    await user.type(findings, ' edited');
+    expect(findings).toHaveValue('Session learner note edited');
+
+    storageWrite.mockRestore();
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(window.localStorage.getItem(storageKey(case001))).toContain(
+      'Session learner note edited',
+    );
   });
 
   it('starts the report empty and flags overclaims and unknown evidence IDs', async () => {
