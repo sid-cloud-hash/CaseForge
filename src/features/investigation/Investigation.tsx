@@ -932,7 +932,11 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
 
   function resetCase() {
     if (!confirmReset()) return;
-    setStorageStatus(clearAttempt(pkg) ? 'ready' : 'error');
+    if (!clearAttempt(pkg)) {
+      setStorageStatus('resetFailed');
+      return;
+    }
+    setStorageStatus('ready');
     setAttempt(newAttempt(pkg));
   }
 
@@ -968,10 +972,12 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
         </div>
         <div className="case-status-stack">
           <span className="draft-chip">Draft · practitioner review pending</span>
-          <span className="privacy-chip">
+          <span aria-live="polite" className="privacy-chip">
             <span aria-hidden="true" />{' '}
             {
               {
+                resetFailed:
+                  'Could not delete saved progress. Your current work is still open. Try resetting again.',
                 ready: 'Progress stays in this browser',
                 saved: 'Progress saved in this browser only',
                 error: 'Browser storage unavailable · changes could not be saved',

@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { case001 } from '../../cases/case-001/case';
 import Investigation from './Investigation';
+import { storageKey } from './attempt';
 
 const view = () => <Investigation casePackage={case001} onBack={() => undefined} />;
 
@@ -107,6 +108,31 @@ describe('Case 001 investigation workflow', () => {
         /“Supported” confuses a configured forwarding action with proof that the action occurred/i,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('preserves the current report and allows retry when deleting a case fails', async () => {
+    const user = userEvent.setup();
+    render(view());
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+    await submitExpectedDecisions(user);
+    await user.click(screen.getByRole('button', { name: /Check my analysis/ }));
+    await user.click(screen.getByRole('button', { name: /Build your analyst report/ }));
+    await user.type(screen.getByLabelText('Findings and rationale'), 'Unsaved observation');
+    const key = storageKey(case001);
+    const saved = window.localStorage.getItem(key);
+    expect(saved).toBeTruthy();
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+      throw new Error('Storage access denied');
+    });
+    const reset = screen.getByRole('button', { name: /Reset this practice case/ });
+    await user.click(reset);
+    expect(screen.getByLabelText('Findings and rationale')).toHaveValue('Unsaved observation');
+    expect(screen.getByText(/Could not delete saved progress/)).toBeVisible();
+    expect(window.localStorage.getItem(key)).toBe(saved);
+    await user.click(reset);
+    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(screen.getByText('Scenario briefing')).toBeVisible();
   });
 
   it('clears decisions on retry and report notes on reset', async () => {
