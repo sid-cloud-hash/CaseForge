@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Builder, By, Capabilities, until } from 'selenium-webdriver';
+import { waitForDriver } from './desktop-ui-readiness.mjs';
 import {
   isPathWithinDirectory,
   projectRootFromModule,
@@ -142,34 +143,15 @@ async function waitForBodyText(text) {
   );
 }
 
-async function waitForDriver() {
-  const deadline = Date.now() + 30_000;
-  let lastError;
-
-  while (Date.now() < deadline) {
-    if (tauriDriverError) {
-      throw tauriDriverError;
-    }
-    if (tauriDriverExit) {
-      throw new Error(
-        `tauri-driver exited before becoming ready (code ${tauriDriverExit.code ?? 'unknown'}).`,
-      );
-    }
-
-    try {
-      const response = await fetch(new URL('status', webDriverEndpoint));
-      if (response.ok) {
-        return;
-      }
-      lastError = new Error(`tauri-driver status returned HTTP ${response.status}.`);
-    } catch (error) {
-      lastError = error;
-    }
-
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+function checkDriverProcess() {
+  if (tauriDriverError) {
+    throw tauriDriverError;
   }
-
-  throw new Error(`tauri-driver did not become ready: ${String(lastError)}`);
+  if (tauriDriverExit) {
+    throw new Error(
+      `tauri-driver exited before becoming ready (code ${tauriDriverExit.code ?? 'unknown'}).`,
+    );
+  }
 }
 
 async function emitDesktopUiEvidence() {
@@ -246,7 +228,7 @@ try {
     tauriDriverExit = { code, signal };
   });
 
-  await waitForDriver();
+  await waitForDriver({ endpoint: webDriverEndpoint, checkProcess: checkDriverProcess });
 
   const capabilities = new Capabilities();
   capabilities.setBrowserName('wry');
