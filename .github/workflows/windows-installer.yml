@@ -35,6 +35,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --include=dev
 
+      - name: Test startup process cleanup
+        shell: pwsh
+        run: ./scripts/windows-smoke-cleanup.test.ps1
+
       - name: Build the NSIS installer
         id: desktop-build
         timeout-minutes: 30
@@ -57,6 +61,7 @@ jobs:
           SOURCE_COMMIT: ${{ github.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          . ./scripts/windows-smoke-cleanup.ps1
           $bundleDirectory = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
           $setupFiles = @(Get-ChildItem -Path $bundleDirectory -Filter "*-setup.exe" -File -Recurse)
           if ($setupFiles.Count -ne 1) {
@@ -133,54 +138,14 @@ jobs:
             ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
           }
           finally {
-            if ($applicationProcess) {
-              $applicationProcessId = $applicationProcess.Id
-              $processSnapshot = @(Get-CimInstance Win32_Process)
-              $processTree = [System.Collections.Generic.HashSet[int]]::new()
-              [void]$processTree.Add($applicationProcessId)
-              do {
-                $addedProcess = $false
-                foreach ($process in $processSnapshot) {
-                  if (
-                    $processTree.Contains([int]$process.ParentProcessId) -and
-                    $processTree.Add([int]$process.ProcessId)
-                  ) {
-                    $addedProcess = $true
-                  }
-                }
-              } while ($addedProcess)
-
-              foreach ($processId in @($processTree | Where-Object { $_ -ne $applicationProcessId })) {
-                if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
-                  Stop-Process -Id $processId -Force
-                }
-              }
-
-              $applicationProcess.Refresh()
-              if (-not $applicationProcess.HasExited) {
-                Stop-Process -Id $applicationProcessId -Force
-              }
-              $applicationProcess.WaitForExit(10000)
-              $applicationProcess.Refresh()
-              if (-not $applicationProcess.HasExited) {
-                throw "Could not terminate the startup smoke process."
-              }
-
-              $processTreeDeadline = [DateTime]::UtcNow.AddSeconds(10)
-              do {
-                $remainingTreeProcesses = @(
-                  Get-CimInstance Win32_Process | Where-Object { $processTree.Contains([int]$_.ProcessId) }
-                )
-                if ($remainingTreeProcesses.Count -gt 0) {
-                  Start-Sleep -Milliseconds 250
-                }
-              } while ($remainingTreeProcesses.Count -gt 0 -and [DateTime]::UtcNow -lt $processTreeDeadline)
-              if ($remainingTreeProcesses.Count -gt 0) {
-                $remainingIds = ($remainingTreeProcesses | ForEach-Object ProcessId) -join ", "
-                throw "Startup smoke left application/WebView2 processes alive: $remainingIds"
+            try {
+              if ($applicationProcess) {
+                Stop-CaseForgeStartupTree $applicationProcess
               }
             }
-            "startup-smoke-status=$startupSmokeStatus" | Add-Content -Path $env:GITHUB_OUTPUT
+            finally {
+              "startup-smoke-status=$startupSmokeStatus" | Add-Content -Path $env:GITHUB_OUTPUT
+            }
           }
 
       - name: Run quality evaluation with this Windows installer
