@@ -14,6 +14,7 @@ This release combines the work from November and December 2026 into one version.
 - Print-to-PDF for the investigation report, alongside Markdown export.
 - Error boundary with a recovery screen.
 - `cargo audit` workflow for the desktop shell's Rust dependencies.
+- Licences: MIT for the code (`LICENSE`) and CC BY-NC 4.0 for the case content (`LICENSE-CASES.md`).
 
 ### Changed
 

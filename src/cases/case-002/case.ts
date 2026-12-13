@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: CC-BY-NC-4.0
+// Case content: CC BY-NC 4.0. See LICENSE-CASES.md.
 import type { CasePackage } from '../types';
 
 /**

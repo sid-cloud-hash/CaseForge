@@ -1,5 +1,7 @@
 # CaseForge Case CF-002 — Content Review Record
 
+> Case content licensed under [CC BY-NC 4.0](../LICENSE-CASES.md).
+
 **Version:** 0.1.0  
 **Status:** Draft — independent SOC practitioner review required  
 **Authored:** 8 December 2026

@@ -120,6 +120,11 @@ The automated installed-app UI journey does not run on GitHub-hosted Windows run
 
 CaseForge was designed and built by [sid-cloud-hash](https://github.com/sid-cloud-hash) with AI coding assistants (ChatGPT, GitHub Copilot and Claude) under a documented review loop: every change goes through a pull request and the quality report. See [docs/DEVELOPMENT_LOOP.md](docs/DEVELOPMENT_LOOP.md) and [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md).
 
+## Licence
+
+- **Code:** MIT License, see [LICENSE](LICENSE).
+- **Case content** (the four case packages, their answer keys, review records and generated instructor rubrics): [CC BY-NC 4.0](LICENSE-CASES.md). You can use and adapt the cases for study, teaching and research with credit; commercial use needs permission.
+
 ## Product boundary
 
 CaseForge is an independent educational practice product. It is not a live SOC, SIEM, threat-intelligence service, professional certification, employment guarantee, or a substitute for supervised hands-on experience.
