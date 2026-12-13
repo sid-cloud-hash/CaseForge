@@ -26,6 +26,12 @@ export default tseslint.config(
     },
   },
   {
+    // callback.ts carries one directive for Codacy's core no-unused-vars, which this
+    // config turns off for TypeScript in favour of @typescript-eslint/no-unused-vars.
+    files: ['src/callback.ts'],
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+  },
+  {
     files: ['vite.config.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: globals.node,

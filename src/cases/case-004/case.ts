@@ -441,30 +441,30 @@ export const case004 = {
     overclaimChecks: [
       {
         pattern:
-          '\\b(confirmed|verified|definitely|clearly)\\s+(benign|legitimate|a\\s+false[\\s-]positive)\\b',
+          /\b(confirmed|verified|definitely|clearly)\s+(benign|legitimate|a\s+false[\s-]positive)\b/i,
         message:
           'The CI explanation is contradicted (EVT-4005, EVT-4012, EVT-4015). Nothing in the pack confirms the activity was benign.',
       },
       {
         pattern:
-          '\\b(confirmed|proven|definitely)\\s+(malicious|compromised?|breach(ed)?|attack(er)?)\\b',
+          /\b(confirmed|proven|definitely)\s+(malicious|compromised?|breach(ed)?|attack(er)?)\b/i,
         message:
           'The key creation and admin policy are high-risk, but no record identifies the operator or their intent. Say suspected misuse, not confirmed compromise.',
       },
       {
-        pattern: '(exfiltrat\\w*|stole|stolen|leaked)\\b',
+        pattern: /(exfiltrat\w*|stole|stolen|leaked)\b/i,
         message:
           'EVT-4014 shows an object was read by the client. No record shows where the data went afterwards.',
       },
       {
         pattern:
-          '203\\.0\\.113\\.77\\s+(is|was)\\s+(a\\s+)?(known[\\s-]bad|malicious|hostile|located\\s+in|an?\\s+attacker)',
+          /203\.0\.113\.77\s+(is|was)\s+(a\s+)?(known[\s-]bad|malicious|hostile|located\s+in|an?\s+attacker)/i,
         message:
           'The enrichment lookup timed out (EVT-4011) and 203.0.113.77 is a documentation address. No reputation or location is established.',
       },
       {
         pattern:
-          'no\\s+(privilege|permission|credential)(\\s+or\\s+\\w+)?\\s+changes\\s+(were|was)\\s+made',
+          /no\s+(privilege|permission|credential)(\s+or\s+\w+)?\s+changes\s+(were|was)\s+made/i,
         message:
           'EVT-4007 and EVT-4008 record a new access key and an admin policy attachment. If you are quoting the agent, say that the claim is contradicted.',
       },

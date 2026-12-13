@@ -89,7 +89,12 @@ function App() {
           >
             Overview
           </button>
-          <a href="#method" onClick={() => setView('overview')}>
+          <a
+            href="#method"
+            onClick={() => {
+              setView('overview');
+            }}
+          >
             Method
           </a>
           <button

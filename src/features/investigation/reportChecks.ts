@@ -63,7 +63,7 @@ export function checkReport(pkg: CasePackage, report: ReportText): ReportCheck[]
 
   const prose = `${report.findings}\n${report.limitations}`;
   pkg.reportGuidance.overclaimChecks.forEach((check, index) => {
-    if (new RegExp(check.pattern, 'i').test(prose)) {
+    if (check.pattern.test(prose)) {
       checks.push({ id: `overclaim-${index}`, message: check.message });
     }
   });

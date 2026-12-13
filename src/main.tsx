@@ -4,7 +4,12 @@ import App from './App';
 import ErrorBoundary from './ErrorBoundary';
 import './styles/global.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error('CaseForge could not start: the #root element is missing from index.html.');
+}
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <ErrorBoundary>
       <App />

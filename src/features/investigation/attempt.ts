@@ -32,6 +32,8 @@ const reportFields: (keyof ReportDraft)[] = [
   'nextSteps',
   'limitations',
 ];
+const isReportField = (key: string): key is keyof ReportDraft =>
+  (reportFields as string[]).includes(key);
 const prefix = 'caseforge:attempt:';
 
 export function storageKey(pkg: CasePackage): string {
@@ -80,39 +82,51 @@ export function parseAttempt(pkg: CasePackage, raw: string | null): Attempt | nu
     attempt.selectedEvidenceId = data.selectedEvidenceId as string;
   }
   if (isRecord(data.decisions)) {
-    for (const [claimId, value] of Object.entries(data.decisions)) {
-      if (claimIds.has(claimId) && labels.includes(value as EvidenceDecision)) {
-        attempt.decisions[claimId] = value as EvidenceDecision;
-      }
-    }
+    // Object.fromEntries defines own properties, so a crafted key such as
+    // "__proto__" cannot reach the prototype even if it passed the filter.
+    attempt.decisions = Object.fromEntries(
+      Object.entries(data.decisions).filter(
+        (entry): entry is [string, EvidenceDecision] =>
+          claimIds.has(entry[0]) && labels.includes(entry[1] as EvidenceDecision),
+      ),
+    );
   }
   if (isRecord(data.citations)) {
-    for (const [claimId, value] of Object.entries(data.citations)) {
-      if (claimIds.has(claimId) && Array.isArray(value)) {
-        attempt.citations[claimId] = value.filter(
-          (id): id is string => typeof id === 'string' && evidenceIds.has(id),
-        );
-      }
-    }
+    attempt.citations = Object.fromEntries(
+      Object.entries(data.citations)
+        .filter(
+          (entry): entry is [string, unknown[]] =>
+            claimIds.has(entry[0]) && Array.isArray(entry[1]),
+        )
+        .map(([claimId, value]) => [
+          claimId,
+          value.filter((id): id is string => typeof id === 'string' && evidenceIds.has(id)),
+        ]),
+    );
   }
   // Earlier versions already retained report prose. Preserve previously saved drafts.
   const legacyReport = data.rememberReport === undefined && isRecord(data.report);
   attempt.rememberReport = data.rememberReport === true;
   if ((legacyReport || attempt.rememberReport) && isRecord(data.report)) {
-    for (const field of reportFields) {
-      const value = data.report[field];
-      if (typeof value === 'string') {
-        if (legacyReport && value !== attempt.report[field]) attempt.rememberReport = true;
-        attempt.report[field] = value.slice(0, 4000);
-      }
+    const defaults = new Map<string, string>(Object.entries(attempt.report));
+    const saved = Object.entries(data.report).filter(
+      (entry): entry is [keyof ReportDraft, string] =>
+        isReportField(entry[0]) && typeof entry[1] === 'string',
+    );
+    if (legacyReport && saved.some(([field, value]) => value !== defaults.get(field))) {
+      attempt.rememberReport = true;
     }
+    attempt.report = {
+      ...attempt.report,
+      ...Object.fromEntries(saved.map(([field, value]) => [field, value.slice(0, 4000)])),
+    };
   }
-
   attempt.isSubmitted =
     data.isSubmitted === true && Object.keys(attempt.decisions).length === pkg.claims.length;
   if (!attempt.isSubmitted && (attempt.step === 'results' || attempt.step === 'report')) {
     attempt.step = 'claims';
   }
+
   return attempt;
 }
 
@@ -154,7 +168,9 @@ export function clearAllAttempts(): boolean {
   try {
     Object.keys(window.localStorage)
       .filter((key) => key.startsWith(prefix))
-      .forEach((key) => window.localStorage.removeItem(key));
+      .forEach((key) => {
+        window.localStorage.removeItem(key);
+      });
     return true;
   } catch {
     return false;

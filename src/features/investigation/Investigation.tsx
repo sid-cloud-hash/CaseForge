@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import type { Callback } from '../../callback';
 import { gradeCase } from '../../cases/grading';
 import type {
   CasePackage,
@@ -159,7 +160,9 @@ function downloadFile(filename: string, content: string, type: string): void {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 1000);
 }
 
 function EvidenceDetail({ record }: { record: EvidenceRecord }) {
@@ -219,7 +222,7 @@ function EvidenceExplorer({
 }: {
   pkg: CasePackage;
   selectedId: string;
-  onSelect: (record: EvidenceRecord) => void;
+  onSelect: Callback<[record: EvidenceRecord]>;
   compact?: boolean;
 }) {
   const [query, setQuery] = useState('');
@@ -292,7 +295,9 @@ function EvidenceExplorer({
             <input
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+              }}
               placeholder="Search ID, actor, event, or detail"
             />
           </label>
@@ -300,7 +305,9 @@ function EvidenceExplorer({
             <span className="visually-hidden">Filter by source system</span>
             <select
               value={sourceFilter}
-              onChange={(event) => setSourceFilter(event.currentTarget.value)}
+              onChange={(event) => {
+                setSourceFilter(event.currentTarget.value);
+              }}
             >
               <option value="all">All sources</option>
               {sourceNames.map((source) => (
@@ -314,7 +321,9 @@ function EvidenceExplorer({
             <span className="visually-hidden">Sort by time</span>
             <select
               value={order}
-              onChange={(event) => setOrder(event.currentTarget.value as 'oldest' | 'newest')}
+              onChange={(event) => {
+                setOrder(event.currentTarget.value as 'oldest' | 'newest');
+              }}
             >
               <option value="oldest">Oldest first</option>
               <option value="newest">Newest first</option>
@@ -328,7 +337,9 @@ function EvidenceExplorer({
               aria-current={selectedId === record.id ? 'true' : undefined}
               className={selectedId === record.id ? 'evidence-row is-selected' : 'evidence-row'}
               key={record.id}
-              onClick={() => onSelect(record)}
+              onClick={() => {
+                onSelect(record);
+              }}
               type="button"
             >
               <span className="evidence-row-meta">
@@ -424,8 +435,8 @@ function ClaimReview({
 }: {
   pkg: CasePackage;
   attempt: Attempt;
-  onDecision: (claimId: string, decision: EvidenceDecision) => void;
-  onCitations: (claimId: string, evidenceIds: string[]) => void;
+  onDecision: Callback<[claimId: string, decision: EvidenceDecision]>;
+  onCitations: Callback<[claimId: string, evidenceIds: string[]]>;
 }) {
   const { decisions, citations } = attempt;
 
@@ -485,7 +496,9 @@ function ClaimReview({
                         : 'decision-button'
                     }
                     key={option.value}
-                    onClick={() => onDecision(claim.id, option.value)}
+                    onClick={() => {
+                      onDecision(claim.id, option.value);
+                    }}
                     type="button"
                   >
                     <span>{option.label}</span>
@@ -503,14 +516,14 @@ function ClaimReview({
                     <label key={record.id}>
                       <input
                         checked={cited.includes(record.id)}
-                        onChange={(event) =>
+                        onChange={(event) => {
                           onCitations(
                             claim.id,
                             event.currentTarget.checked
                               ? [...cited, record.id]
                               : cited.filter((id) => id !== record.id),
-                          )
-                        }
+                          );
+                        }}
                         type="checkbox"
                       />
                       <span className="evidence-id">{record.id}</span> {record.eventType}
@@ -535,7 +548,7 @@ function ResultsView({
 }: {
   pkg: CasePackage;
   attempt: Attempt;
-  onOpenEvidence: (evidenceId: string) => void;
+  onOpenEvidence: Callback<[evidenceId: string]>;
   onContinue: () => void;
   onRetry: () => void;
 }) {
@@ -627,7 +640,13 @@ function ResultsView({
               <div className="feedback-citations">
                 <span>Evidence used</span>
                 {answer.evidenceIds.map((evidenceId) => (
-                  <button key={evidenceId} onClick={() => onOpenEvidence(evidenceId)} type="button">
+                  <button
+                    key={evidenceId}
+                    onClick={() => {
+                      onOpenEvidence(evidenceId);
+                    }}
+                    type="button"
+                  >
                     {evidenceId} ↗
                   </button>
                 ))}
@@ -649,13 +668,33 @@ function ResultsView({
   );
 }
 
+type StorageStatus =
+  'ready' | 'saved' | 'error' | 'resetFailed' | 'reportSaveFailed' | 'reportRemovalFailed';
+
+function storageStatusMessage(status: StorageStatus): string {
+  switch (status) {
+    case 'resetFailed':
+      return 'Could not delete saved progress. Your current work is still open. Try resetting again.';
+    case 'reportSaveFailed':
+      return 'Could not save report text on this device. Your report is still open. Try again.';
+    case 'reportRemovalFailed':
+      return 'Could not remove saved report text. It may still be on this device. Try again.';
+    case 'ready':
+      return 'Progress stays in this browser';
+    case 'saved':
+      return 'Progress saved in this browser only';
+    case 'error':
+      return 'Browser storage unavailable · changes could not be saved';
+  }
+}
+
 function buildReportMarkdown(pkg: CasePackage, attempt: Attempt): string {
   const draft = attempt.report;
   const result = gradeCase(pkg, submissionOf(attempt));
   const submitted = attempt.isSubmitted && result.complete;
   const possiblePoints = pkg.scoring.labelPoints + pkg.scoring.citationPoints;
   const claimLines = pkg.claims.map((claim, index) => {
-    const graded = result.results[index];
+    const graded = result.results.at(index);
     const answer = pkg.answerKey.find((entry) => entry.claimId === claim.id);
     const decision = attempt.decisions[claim.id];
     const cited = attempt.citations[claim.id] ?? [];
@@ -717,8 +756,8 @@ function ReportBuilder({
 }: {
   pkg: CasePackage;
   attempt: Attempt;
-  onChange: (field: keyof ReportDraft, value: string) => void;
-  onRememberReport: (enabled: boolean) => void;
+  onChange: Callback<[field: keyof ReportDraft, value: string]>;
+  onRememberReport: Callback<[enabled: boolean]>;
   onBack: () => void;
   onRestart: () => void;
 }) {
@@ -750,7 +789,9 @@ function ReportBuilder({
       <label>
         <input
           checked={attempt.rememberReport}
-          onChange={(event) => onRememberReport(event.target.checked)}
+          onChange={(event) => {
+            onRememberReport(event.target.checked);
+          }}
           type="checkbox"
         />{' '}
         Keep report text on this device
@@ -773,14 +814,18 @@ function ReportBuilder({
             <input
               maxLength={120}
               value={draft.title}
-              onChange={(event) => onChange('title', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('title', event.currentTarget.value);
+              }}
             />
           </label>
           <label>
             <span>Assessment</span>
             <select
               value={draft.disposition}
-              onChange={(event) => onChange('disposition', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('disposition', event.currentTarget.value);
+              }}
             >
               <option value="">Choose an assessment…</option>
               {dispositionOptions.map((option) => (
@@ -792,7 +837,9 @@ function ReportBuilder({
             <span>Confidence statement</span>
             <select
               value={draft.confidence}
-              onChange={(event) => onChange('confidence', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('confidence', event.currentTarget.value);
+              }}
             >
               <option value="">Choose a confidence level…</option>
               {confidenceOptions.map((option) => (
@@ -806,7 +853,9 @@ function ReportBuilder({
               maxLength={4000}
               rows={5}
               value={draft.findings}
-              onChange={(event) => onChange('findings', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('findings', event.currentTarget.value);
+              }}
               placeholder="Record the most important observations. Cite evidence IDs and distinguish facts from inferences."
             />
           </label>
@@ -816,7 +865,9 @@ function ReportBuilder({
               maxLength={3000}
               rows={4}
               value={draft.nextSteps}
-              onChange={(event) => onChange('nextSteps', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('nextSteps', event.currentTarget.value);
+              }}
               placeholder="Which records would you request or preserve next, and why?"
             />
           </label>
@@ -826,7 +877,9 @@ function ReportBuilder({
               maxLength={3000}
               rows={4}
               value={draft.limitations}
-              onChange={(event) => onChange('limitations', event.currentTarget.value)}
+              onChange={(event) => {
+                onChange('limitations', event.currentTarget.value);
+              }}
               placeholder="Which sources are missing? What can the evidence not establish?"
             />
           </label>
@@ -852,7 +905,13 @@ function ReportBuilder({
             <button className="button-secondary" onClick={onBack} type="button">
               Back to feedback
             </button>
-            <button className="button-secondary" onClick={() => window.print()} type="button">
+            <button
+              className="button-secondary"
+              onClick={() => {
+                window.print();
+              }}
+              type="button"
+            >
               Print or save as PDF
             </button>
             <button className="button-primary" type="submit">
@@ -902,7 +961,7 @@ function ReportBuilder({
 export default function Investigation({ casePackage: pkg, onBack }: InvestigationProps) {
   const [restored] = useState(() => loadAttempt(pkg));
   const [attempt, setAttempt] = useState<Attempt>(() => restored ?? newAttempt(pkg));
-  const [storageStatus, setStorageStatus] = useState(restored ? 'saved' : 'ready');
+  const [storageStatus, setStorageStatus] = useState<StorageStatus>(restored ? 'saved' : 'ready');
   const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
   const [progressStatus, setProgressStatus] = useState('');
 
@@ -1016,20 +1075,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
         <div className="case-status-stack">
           <span className="draft-chip">Draft · practitioner review pending</span>
           <span aria-live="polite" className="privacy-chip">
-            <span aria-hidden="true" />{' '}
-            {
-              {
-                resetFailed:
-                  'Could not delete saved progress. Your current work is still open. Try resetting again.',
-                reportSaveFailed:
-                  'Could not save report text on this device. Your report is still open. Try again.',
-                reportRemovalFailed:
-                  'Could not remove saved report text. It may still be on this device. Try again.',
-                ready: 'Progress stays in this browser',
-                saved: 'Progress saved in this browser only',
-                error: 'Browser storage unavailable · changes could not be saved',
-              }[storageStatus]
-            }
+            <span aria-hidden="true" /> {storageStatusMessage(storageStatus)}
           </span>
           <div className="progress-file-actions">
             <button className="text-button" onClick={downloadProgress} type="button">
@@ -1066,7 +1112,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
               className={`stepper-item${isCurrent ? ' is-current' : ''}${isComplete ? ' is-complete' : ''}`}
               disabled={!isAvailable}
               key={item.id}
-              onClick={() => setStep(item.id)}
+              onClick={() => {
+                setStep(item.id);
+              }}
               type="button"
             >
               <span className="stepper-number">{isComplete ? '✓' : item.number}</span>
@@ -1108,7 +1156,13 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
                 certification or a high-stakes assessment.
               </p>
             </div>
-            <button className="button-primary" onClick={() => setStep('evidence')} type="button">
+            <button
+              className="button-primary"
+              onClick={() => {
+                setStep('evidence');
+              }}
+              type="button"
+            >
               Begin evidence review <span aria-hidden="true">→</span>
             </button>
           </article>
@@ -1159,11 +1213,19 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           <EvidenceExplorer
             pkg={pkg}
             selectedId={selectedEvidenceId}
-            onSelect={(record) => update({ selectedEvidenceId: record.id })}
+            onSelect={(record) => {
+              update({ selectedEvidenceId: record.id });
+            }}
           />
           <div className="step-footer">
             <span>Keep observations separate from assumptions.</span>
-            <button className="button-primary" onClick={() => setStep('claims')} type="button">
+            <button
+              className="button-primary"
+              onClick={() => {
+                setStep('claims');
+              }}
+              type="button"
+            >
               Continue to claim audit <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -1197,7 +1259,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
                 compact
                 pkg={pkg}
                 selectedId={selectedEvidenceId}
-                onSelect={(record) => update({ selectedEvidenceId: record.id })}
+                onSelect={(record) => {
+                  update({ selectedEvidenceId: record.id });
+                }}
               />
             </aside>
           </div>
@@ -1238,7 +1302,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           </div>
           <ResultsView
             attempt={attempt}
-            onContinue={() => setStep('report')}
+            onContinue={() => {
+              setStep('report');
+            }}
             onOpenEvidence={openEvidence}
             onRetry={resetCase}
             pkg={pkg}
@@ -1254,7 +1320,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           </h2>
           <ReportBuilder
             attempt={attempt}
-            onBack={() => setStep('results')}
+            onBack={() => {
+              setStep('results');
+            }}
             onChange={changeReport}
             onRememberReport={changeReportPersistence}
             onRestart={resetCase}

@@ -399,30 +399,30 @@ export const case002 = {
     overclaimChecks: [
       {
         pattern:
-          '(deployed|executed|ran|installed|downloaded|retrieved)\\s+(the\\s+|a\\s+)?ransomware|ransomware\\s+(was\\s+|has\\s+been\\s+)?(deployed|executed|ran|installed|downloaded|retrieved)',
+          /(deployed|executed|ran|installed|downloaded|retrieved)\s+(the\s+|a\s+)?ransomware|ransomware\s+(was\s+|has\s+been\s+)?(deployed|executed|ran|installed|downloaded|retrieved)/i,
         message:
           'No record identifies ransomware or any malware family, and the only recorded download attempt was blocked (EVT-2011).',
       },
       {
         pattern:
-          '\\b(is|was)\\s+(a\\s+)?known\\s+APT|attributed\\s+to\\s+(an?\\s+)?(APT|threat\\s+(actor|group))',
+          /\b(is|was)\s+(a\s+)?known\s+APT|attributed\s+to\s+(an?\s+)?(APT|threat\s+(actor|group))/i,
         message:
           'No supplied record contains threat-intelligence or attribution data. First-seen status (EVT-2002) is a tenant anomaly, not attribution.',
       },
       {
-        pattern: '(clicked|selected|pressed)\\s+(on\\s+)?["“\']?enable\\s+(content|editing|macros)',
+        pattern: /(clicked|selected|pressed)\s+(on\s+)?["“']?enable\s+(content|editing|macros)/i,
         message:
           'EVT-2007 records that active content was enabled but not what triggered it. If you are asserting a user click, the evidence does not establish it.',
       },
       {
         pattern:
-          '(payload|second[- ]stage|stage2\\.bin)\\s+(was\\s+|has\\s+been\\s+)?(successfully\\s+)?(downloaded|retrieved|executed|delivered)',
+          /(payload|second[- ]stage|stage2\.bin)\s+(was\s+|has\s+been\s+)?(successfully\s+)?(downloaded|retrieved|executed|delivered)/i,
         message:
           'The proxy blocked the request for stage2.bin and received 0 bytes from the origin (EVT-2011).',
       },
       {
         pattern:
-          'all\\s+(40|forty)\\s+(recipients|users|mailboxes|hosts|workstations|devices)\\s+(were|are|have\\s+been)\\s+(compromised|infected)',
+          /all\s+(40|forty)\s+(recipients|users|mailboxes|hosts|workstations|devices)\s+(were|are|have\s+been)\s+(compromised|infected)/i,
         message:
           'Endpoint telemetry covers FIN-WS-014 only. Delivery to 40 mailboxes does not establish that 40 devices were compromised.',
       },

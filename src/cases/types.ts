@@ -44,9 +44,9 @@ export interface AgentTraceStep {
   citedEvidenceIds: string[];
 }
 
-/** A phrase that overstates what this case's evidence can establish. `pattern` is a case-insensitive RegExp source. */
+/** A phrase that overstates what this case's evidence can establish. `pattern` is a case-insensitive regular expression literal without the global or sticky flag. */
 export interface OverclaimCheck {
-  pattern: string;
+  pattern: RegExp;
   message: string;
 }
 

@@ -368,29 +368,29 @@ export const case003 = {
       'The pack does not include deployment-server audit logs, the full decoded script, installer execution, memory-access telemetry for the sensor gap, telemetry from the three destination hosts, or verification of the IT comment. Missing records do not prove that credential access or other activity did or did not occur.',
     overclaimChecks: [
       {
-        pattern: '(was|is|confirm\\w*) (an? )?hands[- ]on[- ]keyboard',
+        pattern: /(was|is|confirm\w*) (an? )?hands[- ]on[- ]keyboard/i,
         message:
           'The recorded execution ran from the Task Scheduler in a non-interactive SYSTEM session. Interactive attacker operation is not established.',
       },
       {
         pattern:
-          'credentials? (were|was|have been|had been) (dumped|stolen|harvested)|\\bdumped credentials',
+          /credentials? (were|was|have been|had been) (dumped|stolen|harvested)|\bdumped credentials/i,
         message:
           'No record shows credential access. The 09:21 to 09:33 sensor gap means it is unknown, not confirmed.',
       },
       {
         pattern:
-          'lateral movement (occurred|was confirmed|is confirmed|to (three|3))|moved laterally (from|to)',
+          /lateral movement (occurred|was confirmed|is confirmed|to (three|3))|moved laterally (from|to)/i,
         message: 'EVT-3011 records DEP-SRV-02, not FIN-WS-014, as the source of the three logons.',
       },
       {
         pattern:
-          'created by (the|an) attacker|attacker[- ]created|(unauthori[sz]ed|unapproved|rogue) scheduled task',
+          /created by (the|an) attacker|attacker[- ]created|(unauthori[sz]ed|unapproved|rogue) scheduled task/i,
         message:
           'CHG-5521 names the RptClient-Updater task, and EVT-3002 shows the deployment agent registered it.',
       },
       {
-        pattern: '(is|was|confirmed|entirely|fully|completely) (benign|a false positive)',
+        pattern: /(is|was|confirmed|entirely|fully|completely) (benign|a false positive)/i,
         message:
           'The rv-helper Administrators change is not covered by CHG-5521 and the script content is incomplete. Calling the activity benign overstates what the IT records establish.',
       },
