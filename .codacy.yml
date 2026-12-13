@@ -4,9 +4,15 @@
 # Test files are left out of static analysis. They build fixture paths, sample
 # HTML and loose regular expressions on purpose, which Codacy's security rules
 # report as problems; the tests still run in CI on every pull request.
+# Codacy's `**/` needs at least one folder, so files directly inside `src/` and
+# `scripts/` get their own pattern.
 exclude_paths:
+  - 'src/*.test.ts'
+  - 'src/*.test.tsx'
   - 'src/**/*.test.ts'
   - 'src/**/*.test.tsx'
+  - 'scripts/*.test.mjs'
+  - 'scripts/*.test.ps1'
   - 'scripts/**/*.test.mjs'
   - 'scripts/**/*.test.ps1'
   - 'tests/**'
