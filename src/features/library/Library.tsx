@@ -10,6 +10,7 @@ import {
   type Progress,
 } from '../investigation/attempt';
 import { buildInstructorRubric } from './instructorRubric';
+import { defaultLibraryFilters, type LibraryFilters } from './libraryFilters';
 import './library.css';
 
 const progressText: Record<Progress, string> = {
@@ -20,14 +21,16 @@ const progressText: Record<Progress, string> = {
 
 export default function Library({
   cases,
+  filters,
+  onFiltersChange,
   onOpen,
 }: {
   cases: CasePackage[];
+  filters: LibraryFilters;
+  onFiltersChange: Callback<[filters: LibraryFilters]>;
   onOpen: Callback<[caseId: string]>;
 }) {
-  const [query, setQuery] = useState('');
-  const [domain, setDomain] = useState('all');
-  const [progressFilter, setProgressFilter] = useState('all');
+  const { query, domain, progressFilter } = filters;
   const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState('');
 
@@ -56,9 +59,7 @@ export default function Library({
   });
 
   function resetFilters() {
-    setQuery('');
-    setDomain('all');
-    setProgressFilter('all');
+    onFiltersChange(defaultLibraryFilters);
   }
 
   function clearProgress() {
@@ -102,7 +103,7 @@ export default function Library({
           </span>
           <input
             onChange={(event) => {
-              setQuery(event.currentTarget.value);
+              onFiltersChange({ ...filters, query: event.currentTarget.value });
             }}
             placeholder="Search title, domain, or skill"
             type="search"
@@ -113,7 +114,7 @@ export default function Library({
           <span className="visually-hidden">Filter by domain</span>
           <select
             onChange={(event) => {
-              setDomain(event.currentTarget.value);
+              onFiltersChange({ ...filters, domain: event.currentTarget.value });
             }}
             value={domain}
           >
@@ -129,7 +130,7 @@ export default function Library({
           <span className="visually-hidden">Filter by progress</span>
           <select
             onChange={(event) => {
-              setProgressFilter(event.currentTarget.value);
+              onFiltersChange({ ...filters, progressFilter: event.currentTarget.value });
             }}
             value={progressFilter}
           >
