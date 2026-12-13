@@ -396,6 +396,7 @@ export const case002 = {
       'Keep FIN-WS-014 isolated. Preserve and analyse Invoice_88213.docm and inv-88213.js in a controlled environment. Review firewall and direct-egress records for FIN-WS-014 around 08:32Z. Review document-editor trust settings and speak with Daniel Okoro to establish how active content was enabled. Check endpoint telemetry and mailbox audit data for the other 39 recipients for the attachment hash or the cdn-sync.example lookup. Block the sender and download domains pending review.',
     referenceLimitations:
       'Endpoint telemetry covers FIN-WS-014 only. The pack contains no file contents, sandbox results, threat intelligence, firewall records, or active-content trigger detail. The documentation domains and addresses cannot be mapped to any real operator or location. Absence of records for other hosts is an evidence gap, not evidence that they are unaffected.',
+    /* eslint-disable security/detect-unsafe-regex -- these patterns only make single words optional; none nests an unbounded repeat, so matching stays linear, and report text is capped at 4,000 characters. */
     overclaimChecks: [
       {
         pattern:
@@ -427,6 +428,7 @@ export const case002 = {
           'Endpoint telemetry covers FIN-WS-014 only. Delivery to 40 mailboxes does not establish that 40 devices were compromised.',
       },
     ],
+    /* eslint-enable security/detect-unsafe-regex */
   },
   provenance: {
     construction:

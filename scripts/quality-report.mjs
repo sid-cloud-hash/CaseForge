@@ -343,6 +343,7 @@ export function parsePlaywrightReport(value) {
 }
 
 async function listFiles(directory) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- walks the local build output folder.
   const entries = await readdir(directory, { withFileTypes: true });
   const paths = await Promise.all(
     entries.map((entry) => {
@@ -368,6 +369,7 @@ export async function measureBuildAssets(distDirectory) {
 
     const assets = await Promise.all(
       files.map(async (path) => {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads files found under the local build output folder.
         const content = await readFile(path);
         return {
           name: relative(distDirectory, path).replaceAll('\\', '/'),
@@ -414,6 +416,7 @@ export async function measureInstaller(installerPath, metadata = {}) {
 
   try {
     const path = resolve(installerPath);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- installer path is set by the CI workflow environment.
     const [details, contents] = await Promise.all([stat(path), readFile(path)]);
 
     if (!details.isFile()) {
@@ -465,6 +468,7 @@ function githubRunUrl(env) {
 
 async function readJsonReport(path, parser) {
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads test reports at fixed paths inside the run folder.
     return parser(await readFile(path, 'utf8'));
   } catch (error) {
     if (error?.code === 'ENOENT') {
@@ -681,9 +685,11 @@ function summarizeAccessibility(scans) {
 }
 
 async function readAccessibilityScans(outputDirectory) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- lists this run's own output folder.
   const files = await readdir(outputDirectory);
   const paths = files.filter((name) => name.startsWith('accessibility-') && name.endsWith('.json'));
   const scans = await Promise.all(
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads scan files listed from this run's own output folder.
     paths.map(async (name) => JSON.parse(await readFile(join(outputDirectory, name), 'utf8'))),
   );
   return summarizeAccessibility(scans);
@@ -921,9 +927,11 @@ export function compareBaseline(current, baseline) {
 
   for (const type of ['html', 'css', 'js']) {
     const before = readBaselineBytes(
+      // eslint-disable-next-line security/detect-object-injection -- type comes from the fixed html, css and js list.
       baseline.performance?.web?.totals?.[type]?.bytes,
       `${type.toUpperCase()} bytes`,
     );
+    // eslint-disable-next-line security/detect-object-injection -- type comes from the fixed html, css and js list.
     const after = current.performance?.web?.totals?.[type]?.bytes;
     if (before !== null && Number.isSafeInteger(after) && after >= 0) {
       changes.push({
@@ -1250,9 +1258,12 @@ function neutralizeMarkdownBlockStarts(value) {
     .replace(/(^|\n)([ \t]*)(\d+)\.(?=[ \t])/g, '$1$2$3&#46;');
 }
 
+// The `/* safe */` comments in this function tell eslint-plugin-xss (run by Codacy) that the
+// value is already escaped. The output is Markdown for the CI job summary, built from text
+// that has passed through escapeHtml; quality-report.test.mjs covers the escaping.
 function escapeMarkdownText(value, fallback = 'not available') {
-  const escapedHtml = escapeHtml(normalizeLineEndings(plainText(value, fallback)));
-  const { neutralized, autolinkReplacements } = neutralizeMarkdownAutolinks(escapedHtml);
+  const escapedHtml = /* safe */ escapeHtml(normalizeLineEndings(plainText(value, fallback)));
+  const { neutralized, autolinkReplacements } = neutralizeMarkdownAutolinks(/* safe */ escapedHtml);
   const escaped = neutralized
     .replaceAll('\\', '\\\\')
     .replaceAll('|', '\\|')
@@ -1264,7 +1275,7 @@ function escapeMarkdownText(value, fallback = 'not available') {
     .replaceAll('~', '\\~');
 
   return restoreAutolinkTokens(
-    neutralizeMarkdownBlockStarts(escaped).replaceAll('\n', '<br>'),
+    neutralizeMarkdownBlockStarts(escaped).replaceAll('\n', /* safe */ '<br>'),
     autolinkReplacements,
   );
 }
@@ -1360,6 +1371,9 @@ function formatBytes(bytes) {
   return normalized === null ? 'unavailable' : `${normalized.toLocaleString('en-US')} bytes`;
 }
 
+// The `/* safe */` comments in this function tell eslint-plugin-xss (run by Codacy) that the
+// value is already escaped. The output is Markdown for the CI job summary, built from text
+// that has passed through escapeHtml; quality-report.test.mjs covers the escaping.
 function commandDetails(report) {
   return report.commands
     .map((check) => {
@@ -1376,7 +1390,7 @@ function commandDetails(report) {
         ? String(check.exitCode)
         : 'unavailable';
       const durationMs = normalizeDurationMs(check.durationMs);
-      return [
+      return /* safe */ [
         `<details><summary>${commandLabel} — ${status}${check.timedOut === true ? ` (timed out after ${timeoutMs ?? 'unknown'} ms)` : ''}${check.orphanedProcessTree === true ? ' (orphaned descendants detected)' : ''} (exit ${exitCode}, ${durationMs ?? 'unknown'} ms)</summary>`,
         '',
         safeDiagnostic ? `<pre>${safeDiagnostic}</pre>` : 'No diagnostic output.',
@@ -1427,6 +1441,7 @@ export function renderMarkdown(report) {
     report.performance?.web?.status === 'available'
       ? ['html', 'css', 'js']
           .map((type) => {
+            // eslint-disable-next-line security/detect-object-injection -- type comes from the fixed html, css and js list.
             const metric = report.performance.web?.totals?.[type] ?? {};
             return `| ${type.toUpperCase()} | ${formatBytes(metric.bytes)} | ${formatBytes(metric.gzipBytes)} |`;
           })
@@ -1823,20 +1838,25 @@ function parseWindowsProcessProbeOutput(output, label) {
 async function runWindowsPowerShellCommand(command, label) {
   const executables = ['pwsh', 'powershell.exe'];
   const diagnostics = [];
-  for (const executable of executables) {
-    const result = await runTerminationCommand(executable, [
-      '-NoLogo',
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-Command',
-      command,
-    ]);
-    if (result.exitCode === 0) {
-      return result.stdout ?? '';
+  try {
+    for (const executable of executables) {
+      const result = await runTerminationCommand(executable, [
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        command,
+      ]);
+      if (result.exitCode === 0) {
+        return result.stdout ?? '';
+      }
+      diagnostics.push(formatTerminationCommandResult(`${executable} ${label}`, result));
     }
-    diagnostics.push(formatTerminationCommandResult(`${executable} ${label}`, result));
+  } catch (error) {
+    // A spawn failure rejects before any diagnostics exist; say which probe it was.
+    throw new Error(`PowerShell ${label} could not run: ${String(error)}`, { cause: error });
   }
 
   throw new Error(diagnostics.join(' '));
@@ -1961,7 +1981,7 @@ async function terminateWindowsProcessTree(rootPid) {
   }
 
   return [
-    formatTerminationCommandResult('taskkill.exe /PID <root> /T /F', taskkillResult),
+    formatTerminationCommandResult(`taskkill.exe /PID ${rootPid} /T /F`, taskkillResult),
     ...fallbackDiagnostics,
   ].join(' ');
 }
@@ -2281,6 +2301,7 @@ function optionalDuration(value) {
 
 async function readBaseline(path) {
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- baseline path comes from the owner command line.
     return JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
     if (error?.code === 'ENOENT') return null;
@@ -2304,6 +2325,7 @@ export async function generateQualityReport(options = {}) {
     options.outputDirectory ??
       join(root, 'artifacts', 'quality', `${runToken}-${(commit ?? 'unknown').slice(0, 8)}`),
   );
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- run folder under artifacts, or one the owner passes.
   await mkdir(outputDirectory, { recursive: true });
 
   const platform = options.platform ?? process.platform;
@@ -2399,7 +2421,9 @@ export async function generateQualityReport(options = {}) {
   report.artifactDirectory = relative(root, outputDirectory).replaceAll('\\', '/');
   const jsonPath = join(outputDirectory, 'quality-report.json');
   const markdownPath = join(outputDirectory, 'quality-report.md');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed file names inside this run's output folder.
   await writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed file names inside this run's output folder.
   await writeFile(markdownPath, renderMarkdown(report), 'utf8');
 
   return { report, jsonPath, markdownPath };

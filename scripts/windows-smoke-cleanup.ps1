@@ -1,7 +1,14 @@
 # Called by the Windows installer workflow. No process lookup runs on import.
-function Stop-CaseForgeTrackedProcess($Process) {
+function Stop-CaseForgeTrackedProcess {
+  [CmdletBinding(SupportsShouldProcess)]
+  param($Process)
+
   $Process.Refresh()
   if ($Process.HasExited) {
+    return
+  }
+  # Honours -WhatIf; without it, ShouldProcess returns true and the process is stopped.
+  if (-not $PSCmdlet.ShouldProcess("process $($Process.Id)", 'Stop')) {
     return
   }
   try {
@@ -39,8 +46,14 @@ function Get-CaseForgeTrackedChild($Child) {
   return $candidate
 }
 
-function Stop-CaseForgeStartupTree($ApplicationProcess) {
+function Stop-CaseForgeStartupTree {
+  [CmdletBinding(SupportsShouldProcess)]
+  param($ApplicationProcess)
+
   $applicationProcessId = $ApplicationProcess.Id
+  if (-not $PSCmdlet.ShouldProcess("CaseForge startup process tree rooted at $applicationProcessId", 'Stop')) {
+    return
+  }
   $snapshot = @(Get-CimInstance Win32_Process -ErrorAction Stop)
   $tracked = @{}
   # Seed the tree with the launched root itself, not a replacement with the same PID.

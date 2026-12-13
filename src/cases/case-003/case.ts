@@ -366,6 +366,7 @@ export const case003 = {
       'Obtain deployment-server audit logs for PKG-RPT-4.2.1 to confirm who queued the job. Retrieve the remaining script-block fragments or compare the deployed package with the approved one. Ask the change owner to confirm or reverse the rv-helper membership through the change process, and review that account’s logon activity. Check FIN-WS-015 to FIN-WS-017 for the same deployment pattern. Base any containment on these results rather than isolating hosts or resetting credentials on the triage claims alone.',
     referenceLimitations:
       'The pack does not include deployment-server audit logs, the full decoded script, installer execution, memory-access telemetry for the sensor gap, telemetry from the three destination hosts, or verification of the IT comment. Missing records do not prove that credential access or other activity did or did not occur.',
+    /* eslint-disable security/detect-unsafe-regex -- these patterns only make single words optional; none nests an unbounded repeat, so matching stays linear, and report text is capped at 4,000 characters. */
     overclaimChecks: [
       {
         pattern: /(was|is|confirm\w*) (an? )?hands[- ]on[- ]keyboard/i,
@@ -395,6 +396,7 @@ export const case003 = {
           'The rv-helper Administrators change is not covered by CHG-5521 and the script content is incomplete. Calling the activity benign overstates what the IT records establish.',
       },
     ],
+    /* eslint-enable security/detect-unsafe-regex */
   },
   provenance: {
     construction:

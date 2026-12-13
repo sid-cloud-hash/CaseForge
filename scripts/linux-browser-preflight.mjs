@@ -8,15 +8,13 @@ import { chromium } from '@playwright/test';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
-const HEADLESS_SHELL_SUFFIX_BY_ARCH = Object.freeze({
-  x64: 'linux64',
-  arm64: 'linux-arm64',
-});
+const HEADLESS_SHELL_SUFFIX_BY_ARCH = new Map([
+  ['x64', 'linux64'],
+  ['arm64', 'linux-arm64'],
+]);
 
 export function headlessShellPath(chromiumPath, revision, arch) {
-  const suffix = Object.hasOwn(HEADLESS_SHELL_SUFFIX_BY_ARCH, arch)
-    ? HEADLESS_SHELL_SUFFIX_BY_ARCH[arch]
-    : undefined;
+  const suffix = HEADLESS_SHELL_SUFFIX_BY_ARCH.get(arch);
   if (!suffix || !/^\d+$/.test(revision)) {
     throw new Error(
       `Unsupported Chromium headless shell architecture or revision: ${arch}, ${revision}`,
@@ -45,6 +43,7 @@ export async function preflightBrowser({ executable, checkAccess, checkLibraries
 async function main() {
   if (process.platform !== 'linux') throw new Error('Linux browser preflight requires Linux.');
   const packageDirectory = dirname(require.resolve('playwright-core/package.json'));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads Playwright's own installed manifest.
   const browsers = JSON.parse(await readFile(join(packageDirectory, 'browsers.json'), 'utf8'));
   const shell = browsers.browsers.find((entry) => entry.name === 'chromium-headless-shell');
   if (!shell) throw new Error('Playwright does not define a Chromium headless shell.');
@@ -73,7 +72,10 @@ async function main() {
       const browser = await chromium.launch({ executablePath: path, timeout: 20_000 });
       try {
         const page = await browser.newPage();
-        await page.goto('data:text/html,<title>CaseForge preflight</title>', { timeout: 10_000 });
+        // Percent-encoded so the data URL is well formed: <title>CaseForge preflight</title>
+        await page.goto('data:text/html,%3Ctitle%3ECaseForge%20preflight%3C%2Ftitle%3E', {
+          timeout: 10_000,
+        });
         if ((await page.title()) !== 'CaseForge preflight') {
           throw new Error('Chromium preflight page title did not match.');
         }

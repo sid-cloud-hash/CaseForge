@@ -43,18 +43,18 @@ export function normalizeProcessSnapshot(value) {
   if (!value || typeof value !== 'object' || value.status === 'unavailable') {
     return { status: 'unavailable' };
   }
-  const count = (name) => (Number.isInteger(value[name]) && value[name] >= 0 ? value[name] : null);
-  const state = (name) => (value[name] === true ? 'yes' : value[name] === false ? 'no' : 'unknown');
+  const count = (field) => (Number.isInteger(field) && field >= 0 ? field : null);
+  const state = (field) => (field === true ? 'yes' : field === false ? 'no' : 'unknown');
   return {
     status: 'observed',
-    applicationCount: count('applicationCount'),
-    matchingApplicationCount: count('matchingApplicationCount'),
-    webviewCount: count('webviewCount'),
-    edgeDriverCount: count('edgeDriverCount'),
-    debuggingPortArgument: state('debuggingPortArgument'),
-    profileArgument: state('profileArgument'),
-    devToolsActivePortFile: state('devToolsActivePortFile'),
-    debuggingPortListener: state('debuggingPortListener'),
+    applicationCount: count(value.applicationCount),
+    matchingApplicationCount: count(value.matchingApplicationCount),
+    webviewCount: count(value.webviewCount),
+    edgeDriverCount: count(value.edgeDriverCount),
+    debuggingPortArgument: state(value.debuggingPortArgument),
+    profileArgument: state(value.profileArgument),
+    devToolsActivePortFile: state(value.devToolsActivePortFile),
+    debuggingPortListener: state(value.debuggingPortListener),
   };
 }
 
@@ -157,9 +157,12 @@ export async function captureProcessSnapshot(rootPid, appPath) {
 }
 
 export async function hashExecutable(path) {
-  return createHash('sha256')
-    .update(await readFile(path))
-    .digest('hex');
+  return (
+    createHash('sha256')
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- hashes the installed CaseForge binary path chosen by the smoke-test runner.
+      .update(await readFile(path))
+      .digest('hex')
+  );
 }
 
 export function appendSnapshot(snapshots, snapshot) {

@@ -12,7 +12,7 @@ export async function waitForDriver({
   const deadline = now() + timeoutMs;
   let lastError;
 
-  while (true) {
+  for (;;) {
     checkProcess();
     const remaining = deadline - now();
     if (remaining <= 0) break;
@@ -41,6 +41,7 @@ export async function waitForDriver({
     await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, timeLeft)));
   }
 
-  const reason = lastError ? String(lastError) : 'status was not received in time';
-  throw new Error(`tauri-driver did not become ready: ${reason}`);
+  const failure = 'tauri-driver did not become ready';
+  if (!lastError) throw new Error(`${failure}: status was not received in time`);
+  throw new Error(`${failure}: ${String(lastError)}`, { cause: lastError });
 }

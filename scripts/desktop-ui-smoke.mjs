@@ -79,6 +79,7 @@ async function finishProcessSnapshot() {
 
 async function writeSessionDiagnostics() {
   const directory = join(projectRoot, 'artifacts', 'quality', 'desktop-ui-diagnostics');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed folder under the repository artifacts directory.
   await mkdir(directory, { recursive: true });
   const report = {
     schemaVersion: 1,
@@ -92,6 +93,7 @@ async function writeSessionDiagnostics() {
     processSnapshots: snapshots,
     snapshotLimitReached: snapshotsTruncated,
   };
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- random file name inside the fixed artifacts folder.
   await writeFile(join(directory, `${randomUUID()}.json`), `${JSON.stringify(report, null, 2)}\n`, {
     flag: 'wx',
   });
@@ -156,6 +158,7 @@ function checkDriverProcess() {
 
 async function emitDesktopUiEvidence() {
   if (!evidencePath) return;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- installer path is set by the CI workflow environment.
   if (!installerPath || !existsSync(installerPath)) {
     throw new Error('CASEFORGE_INSTALLER_PATH must identify the installer used for this UI smoke.');
   }
@@ -197,9 +200,11 @@ try {
   if (process.platform !== 'win32') {
     throw new Error('The installed CaseForge desktop UI smoke is supported only on Windows.');
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- binary path is set by the CI workflow environment.
   if (!appBinaryPath || !existsSync(appBinaryPath)) {
     throw new Error('CASEFORGE_APP_BINARY must point to the installed CaseForge executable.');
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- install folder is set by the CI workflow environment.
   if (!installDirectory || !existsSync(installDirectory)) {
     throw new Error(
       'CASEFORGE_INSTALL_DIRECTORY must point to the fresh installer target directory.',
@@ -208,6 +213,7 @@ try {
   if (!isPathWithinDirectory(appBinaryPath, installDirectory)) {
     throw new Error('CASEFORGE_APP_BINARY must be inside CASEFORGE_INSTALL_DIRECTORY.');
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- driver path is set by the CI workflow environment or a fixed default.
   if (!existsSync(tauriDriverPath)) {
     throw new Error(
       `tauri-driver was not found at ${tauriDriverPath}; install the pinned Tauri WebDriver driver first.`,
@@ -254,6 +260,7 @@ try {
   assert.match(await driver.getTitle(), /CaseForge/);
   await waitForBodyText("Don't accept the summary. Verify the evidence.");
   if (screenshotPath) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- screenshot path is set by the CI workflow environment.
     await writeFile(screenshotPath, Buffer.from(await driver.takeScreenshot(), 'base64'));
   }
 
@@ -313,8 +320,9 @@ try {
       return createObjectURL(blob);
     };
 
-    const anchorClick = globalThis.HTMLAnchorElement.prototype.click;
-    globalThis.HTMLAnchorElement.prototype.click = function click() {
+    const anchorPrototype = Object.getPrototypeOf(globalThis.document.createElement('a'));
+    const anchorClick = anchorPrototype.click;
+    anchorPrototype.click = function click() {
       if (capture.blob && this.download) {
         capture.filename = this.download;
       }
@@ -324,8 +332,9 @@ try {
 
   await clickButtonContaining('Download Markdown');
   await waitForBodyText('Markdown report downloaded.');
-  const download = await driver.executeAsyncScript(function readDownloadedBlob() {
-    const callback = arguments[arguments.length - 1];
+  const download = await driver.executeAsyncScript(function readDownloadedBlob(...scriptArguments) {
+    // WebDriver passes the completion callback as the last argument.
+    const callback = scriptArguments.at(-1);
     const capture = globalThis.__caseForgeDownloadCapture;
     if (!capture?.blob) {
       callback({ error: 'The report download did not create a Blob.' });
@@ -375,6 +384,7 @@ try {
   }
   if (driver && screenshotPath) {
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- screenshot path is set by the CI workflow environment.
       await writeFile(screenshotPath, Buffer.from(await driver.takeScreenshot(), 'base64'));
     } catch (screenshotError) {
       console.error(`Could not capture the failed UI state: ${String(screenshotError)}`);

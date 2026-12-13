@@ -1,6 +1,7 @@
 import eslint from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
+import security from 'eslint-plugin-security';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -42,5 +43,13 @@ export default tseslint.config(
     languageOptions: {
       globals: globals.node,
     },
+  },
+  {
+    // Codacy runs eslint-plugin-security on this repository, so local lint and CI run the
+    // same rules on app code and scripts. Tests are left out here and in .codacy.yml.
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.mjs'],
+    ignores: ['**/*.test.{ts,tsx,mjs}'],
+    plugins: { security },
+    rules: security.configs.recommended.rules,
   },
 );

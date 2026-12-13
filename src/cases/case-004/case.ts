@@ -438,6 +438,7 @@ export const case004 = {
       "Re-open ALR-3390 and record why the automated closure was reversed. Ask the platform team, through a verified channel, whether anyone used the key from 203.0.113.77. Following the organisation's response procedure, deactivate SYNTHKEY-EXAMPLE-0001 and SYNTHKEY-EXAMPLE-0002 and detach tenant-admin-full from svc-ci-deployer. Re-run the audit-log query for both keys over a window that covers key creation to the present. Review data-access records for finance-reports to scope what was read. Retry the IP enrichment and treat any result as context, not attribution. Review why the agent could close an alert without human approval.",
     referenceLimitations:
       'The pack has no key-owner confirmation, no change tickets, no completed IP enrichment, no endpoint or network telemetry for 203.0.113.77, and no audit records outside 02:00–03:30 UTC. EVT-4014 shows an object was read, not where the data went. Missing records are evidence gaps, not proof that nothing else happened. Documentation addresses carry no real-world location or reputation.',
+    /* eslint-disable security/detect-unsafe-regex -- these patterns only make single words optional; none nests an unbounded repeat, so matching stays linear, and report text is capped at 4,000 characters. */
     overclaimChecks: [
       {
         pattern:
@@ -469,6 +470,7 @@ export const case004 = {
           'EVT-4007 and EVT-4008 record a new access key and an admin policy attachment. If you are quoting the agent, say that the claim is contradicted.',
       },
     ],
+    /* eslint-enable security/detect-unsafe-regex */
   },
   provenance: {
     construction:
