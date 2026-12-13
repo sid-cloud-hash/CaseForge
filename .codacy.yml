@@ -1,0 +1,20 @@
+---
+# Codacy configuration for CaseForge.
+#
+# Test files are left out of static analysis. They build fixture paths, sample
+# HTML and loose regular expressions on purpose, which Codacy's security rules
+# report as problems; the tests still run in CI on every pull request.
+exclude_paths:
+  - 'src/**/*.test.ts'
+  - 'src/**/*.test.tsx'
+  - 'scripts/**/*.test.mjs'
+  - 'scripts/**/*.test.ps1'
+  - 'tests/**'
+
+engines:
+  # Lock files are generated, so their length is not a code-size problem.
+  # Trivy still scans them for vulnerable dependencies.
+  lizard:
+    exclude_paths:
+      - 'package-lock.json'
+      - 'src-tauri/Cargo.lock'
