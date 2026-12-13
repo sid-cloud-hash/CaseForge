@@ -47,6 +47,42 @@ describe('CaseForge learner entry', () => {
     ).toHaveAttribute('aria-current', 'page');
   });
 
+  it('keeps library filters on return while refreshing case progress', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Browse all cases/ }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search cases' }), 'closed ticket');
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by domain' }),
+      'Cloud and AI agent audit',
+    );
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by progress' }),
+      'not-started',
+    );
+
+    expect(window.localStorage).toHaveLength(0);
+    expect(screen.getByRole('status')).toHaveTextContent('1 / 4 cases');
+    await user.click(screen.getByRole('button', { name: /Open case CF-004/ }));
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    await user.click(screen.getByRole('button', { name: /Back to case library/ }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Case library' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: 'Search cases' })).toHaveValue('closed ticket');
+    expect(screen.getByRole('combobox', { name: 'Filter by domain' })).toHaveValue(
+      'Cloud and AI agent audit',
+    );
+    expect(screen.getByRole('combobox', { name: 'Filter by progress' })).toHaveValue('not-started');
+    expect(screen.getByRole('status')).toHaveTextContent('0 / 4 cases');
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Filter by progress' }),
+      'in-progress',
+    );
+    expect(screen.getByRole('button', { name: /Resume case CF-004/ })).toBeVisible();
+  });
+
   it('lists cases in the library and opens one', async () => {
     const user = userEvent.setup();
     render(<App />);

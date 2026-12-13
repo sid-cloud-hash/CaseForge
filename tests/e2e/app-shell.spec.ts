@@ -540,3 +540,46 @@ test('downloads a versioned instructor rubric for the selected case', async ({ p
   expect(download.suggestedFilename()).toMatch(/^CF-004-v.+-instructor-rubric\.md$/);
   expect(await download.failure()).toBeNull();
 });
+
+test('keeps library filters and refreshes progress after returning from a case', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Browse all cases/ }).press('Enter');
+  const heading = page.getByRole('heading', { level: 1, name: 'Case library' });
+  const search = page.getByRole('searchbox', { name: 'Search cases' });
+  const domain = page.getByRole('combobox', { name: 'Filter by domain' });
+  const progress = page.getByRole('combobox', { name: 'Filter by progress' });
+  const openCase = page.getByRole('button', { name: /Open case CF-004/ });
+  const back = page.getByRole('button', { name: /Back to case library/ });
+
+  await search.fill('CF-004');
+  await domain.selectOption('Cloud and AI agent audit');
+  await progress.selectOption('not-started');
+  await expect(page.getByText('1 / 4 cases', { exact: true })).toBeVisible();
+  await openCase.press('Enter');
+  await back.press('Enter');
+
+  await expect(heading).toBeFocused();
+  await expect(search).toHaveValue('CF-004');
+  await expect(domain).toHaveValue('Cloud and AI agent audit');
+  await expect(progress).toHaveValue('not-started');
+
+  await openCase.press('Enter');
+  await page.getByRole('button', { name: /Begin evidence review/ }).press('Enter');
+  await page.getByRole('button', { name: /Continue to claim audit/ }).press('Enter');
+  await page
+    .getByRole('group', { name: /Evidence classification for/ })
+    .first()
+    .getByRole('button', { name: /^Supported/ })
+    .press('Enter');
+  await back.press('Enter');
+
+  await expect(heading).toBeFocused();
+  await expect(progress).toHaveValue('not-started');
+  await expect(page.getByText('0 / 4 cases', { exact: true })).toBeVisible();
+  await progress.selectOption('in-progress');
+  await expect(page.getByRole('button', { name: /Resume case CF-004/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters' }).press('Enter');
+  await expect(page.getByText('4 / 4 cases', { exact: true })).toBeVisible();
+});
