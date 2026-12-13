@@ -353,7 +353,8 @@ describe('Case 001 investigation workflow', () => {
 
   it('strips bidi and zero-width control characters from exported text', async () => {
     const user = userEvent.setup();
-    render(<Investigation onBack={() => undefined} />);
+    window.localStorage.clear();
+    render(view());
 
     await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
     await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
