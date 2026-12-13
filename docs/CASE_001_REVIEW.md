@@ -1,5 +1,7 @@
 # CaseForge Case CF-001 — Content Review Record
 
+> Case content licensed under [CC BY-NC 4.0](../LICENSE-CASES.md).
+
 **Version:** 0.1.0  
 **Status:** Draft — independent SOC practitioner review required  
 **Authored:** 30 October 2026
@@ -33,13 +35,13 @@ The exercise is designed to test evidence calibration. It deliberately does not 
 
 ## Current answer-key map
 
-| Claim | Expected classification | Evidence |
-|---|---|---|
-| CLM-01 — Six failed validations across six accounts | Supported | EVT-1041 |
-| CLM-02 — MFA challenge recorded as failed | Contradicted | EVT-1045 |
-| CLM-03 — Mailbox rule successfully forwarded matching messages | Not established | EVT-1047, EVT-1048 (configuration only; no delivery trace) |
-| CLM-04 — IP proves the sign-in originated in Moscow | Not established | EVT-1041, EVT-1044 |
-| CLM-05 — Exactly 423 CRM records were exfiltrated | Not established | EVT-1049, EVT-1050, EVT-1051 |
+| Claim                                                          | Expected classification | Evidence                                                   |
+| -------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| CLM-01 — Six failed validations across six accounts            | Supported               | EVT-1041                                                   |
+| CLM-02 — MFA challenge recorded as failed                      | Contradicted            | EVT-1045                                                   |
+| CLM-03 — Mailbox rule successfully forwarded matching messages | Not established         | EVT-1047, EVT-1048 (configuration only; no delivery trace) |
+| CLM-04 — IP proves the sign-in originated in Moscow            | Not established         | EVT-1041, EVT-1044                                         |
+| CLM-05 — Exactly 423 CRM records were exfiltrated              | Not established         | EVT-1049, EVT-1050, EVT-1051                               |
 
 ## Required independent practitioner review
 

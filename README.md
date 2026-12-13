@@ -1,106 +1,130 @@
 # CaseForge
 
-**Evidence-first SOC investigation practice.**
+**Evidence-first SOC investigation practice.** Learners check confident AI triage claims against synthetic incident evidence, cite the records that prove or disprove each claim, and write a defensible report.
 
-CaseForge is an educational practice product for learning to evaluate incident claims against synthetic evidence, separate facts from assumptions, and communicate defensible conclusions.
+CaseForge runs entirely in the browser (and as an optional Windows desktop app). It has no backend, no account and no analytics: learner work never leaves the device.
 
-> **Current status:** One synthetic, formative Case 001 investigation is implemented, including evidence review, claim feedback, and local Markdown report export. The case is still a draft pending independent SOC practitioner review.
+> **Status:** v0.2.0, a complete four-case pilot. Every case is synthetic and is a draft until an independent SOC practitioner reviews it. See [Known limitations](#known-limitations).
 
-## Approved product direction
+![CaseForge overview](docs/images/overview.png)
 
-The MVP is one formative, synthetic SOC investigation: inspect evidence, assess claims, receive transparent evidence-linked feedback, and write/export a report locally. Expected answers are inspectable by design; the exercise is not a secure exam or professional certification.
+## Why it exists
 
-The MVP has no backend, Worker, database, authentication, cloud-saved learner data, payments, analytics, live AI provider, or real security telemetry.
+Security teams increasingly receive triage summaries written by AI tools. They sound certain, but are they right? Training material rarely asks learners to prove a claim from the evidence, to say when the evidence is missing, or to separate what was observed from what was inferred. CaseForge practises exactly that.
 
-## Technology
+## What a learner does
 
-- React + Vite + TypeScript in strict mode.
-- ESLint and Prettier.
-- Vitest, React Testing Library, and user-event for unit/component tests.
-- Playwright Chromium for browser smoke tests.
-- GitHub Actions for checks on pull requests and pushes to main.
-- Static Cloudflare Pages hosting is the planned deployment target; this repository does not configure deployment.
-- Optional Windows x64 desktop distribution through Tauri 2 and an unsigned NSIS installer artifact.
+1. Pick a case from the library (search by keyword, domain or progress).
+2. Read the briefing and the AI-written triage claims.
+3. Inspect and filter the evidence pack: sign-in logs, mail headers, process trees, agent tool traces.
+4. Mark each claim **supported**, **contradicted** or **not established**, and cite the evidence records behind the decision.
+5. Get transparent, per-claim feedback: the label and the citations are scored separately, and the rationale shows which records mattered and why.
+6. Write the investigation report and export it as Markdown or print it to PDF.
 
-## Requirements
+## The cases
 
-- Node.js 24
-- npm 11
+| Case   | Title                              | Domain                   | Level        |
+| ------ | ---------------------------------- | ------------------------ | ------------ |
+| CF-001 | Suspicious sign-in, confident AI   | Identity and SaaS        | Beginner     |
+| CF-002 | Invoice lure, confident verdict    | Email and endpoint       | Intermediate |
+| CF-003 | Encoded command, assumed intrusion | Endpoint                 | Intermediate |
+| CF-004 | The agent's closed ticket          | Cloud and AI agent audit | Advanced     |
 
-## Development
+Each case ships with an answer key (expected label, exact evidence references, rationale and limitations per claim) and a downloadable instructor rubric for debriefs. Case content rules are in [docs/CASE_CONTENT_STANDARD.md](docs/CASE_CONTENT_STANDARD.md).
+
+## Features
+
+- Case library with search, domain filter, per-case progress and score.
+- Evidence explorer with source filters and record-level detail.
+- Claim review with per-claim evidence citation and an explained label-and-citation rubric.
+- Deterministic report checks before export; Markdown export and print-to-PDF.
+- Instructor rubric download per case, matched to the case version.
+- Local progress: decisions and citations are kept in the browser; saving report drafts is opt-in, and progress can be exported to a file and imported in another browser. One control deletes everything.
+- Keyboard operation, visible focus, reduced-motion support and automated axe accessibility checks.
+- Optional Windows x64 desktop app built with Tauri 2.
+
+## Screenshots
+
+These show the original CF-001 workflow; the current layout adds the case library.
+
+![Evidence explorer](docs/images/evidence-explorer.png)
+![Claim audit](docs/images/claim-audit.png)
+
+## Run it
+
+Requirements: Node.js 24 and npm 11.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-The Vite development server prints its local URL when ready.
+Open the local URL that Vite prints. A guided five-minute demo script is in [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
 
-## Checks
+To build the static site, run `npm run build` and serve `dist/` with any static host (`npm run preview` serves it locally).
+
+## Engineering and quality
+
+- **Stack:** React 19, Vite, TypeScript (strict), plain CSS with design tokens. No UI framework and no runtime dependencies beyond React.
+- **Tests:** Vitest and React Testing Library for units and components, Playwright for browser journeys, axe-core for accessibility.
+- **Quality report:** `npm run quality:report` runs every check (format, lint, typecheck, tests, E2E, accessibility, npm and Cargo audits, Cargo format and metadata, production build) and writes a JSON and Markdown scorecard. CI uploads it on every pull request. Method and history: [docs/QUALITY_IMPROVEMENT.md](docs/QUALITY_IMPROVEMENT.md).
+- **Supply chain:** GitHub Actions pinned to commit SHAs, `npm audit` and `cargo audit` in CI, exact dependency versions.
+- **Security headers:** a strict Content-Security-Policy for the web build (`public/_headers`) and the desktop shell. Learner text is treated as untrusted and rendered without HTML injection; exported Markdown is escaped and stripped of bidirectional and zero-width control characters.
+- **Windows installer:** CI builds an NSIS installer, installs it silently and checks that the app starts and shuts down cleanly. See [Windows desktop app](#windows-desktop-app) for what is and isn't verified.
 
 ```sh
 npm run format:check
 npm run lint
 npm run typecheck
 npm run test
-npx playwright install chromium
+npx playwright install chromium   # one-time
 npm run test:e2e
 npm run build
 ```
 
-Playwright's browser installation is a one-time local setup. CI installs Chromium and its Linux system dependencies with `npx playwright install --with-deps chromium`.
+## Windows desktop app
 
-Run the complete evidence-driven evaluation and generate JSON and Markdown reports:
+The desktop shell reuses the same bundled frontend and adds no backend. On Windows, install the Microsoft C++ Build Tools, the WebView2 runtime and Rust (the repository pins Rust 1.98.1), then run `npm run desktop:dev` or `npm run desktop:build` for the x64 NSIS installer. See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-```sh
-npm run quality:report
-```
+The installer is unsigned, so Windows SmartScreen will warn on first run. It uses Tauri's WebView2 bootstrapper, so the first install may need an internet connection.
 
-The report runner repeats the required checks, including dependency audits,
-accessibility scans, Cargo formatting/metadata checks, and the production
-build. Each run writes `quality-report.json` and `quality-report.md` under a
-unique `artifacts/quality/` directory; generated files are ignored by Git.
-CI uploads these reports. A Windows installer is measured only when the
-current workflow explicitly supplies the artifact it just built; no historical
-installer is substituted. See
-[docs/QUALITY_IMPROVEMENT.md](docs/QUALITY_IMPROVEMENT.md) for the scorecard,
-baseline method, improvement ledger, and limitations, and
-[docs/LEARNER_FEEDBACK_PROTOCOL.md](docs/LEARNER_FEEDBACK_PROTOCOL.md) for
-voluntary human feedback guidance.
-
-To format changed files, run `npx prettier --write <paths>`. To start Vitest in watch mode, run `npm run test:watch`. To serve the built site locally, run `npm run preview`.
-
-## Windows desktop build
-
-The desktop shell reuses the same application and bundled frontend; it does not add a backend or transmit learner data. On Windows, install the Microsoft C++ Build Tools and WebView2 runtime, then install Rust with rustup; the repository's `rust-toolchain.toml` pins Rust 1.98.1 and the x64 MSVC target. Use `npm run desktop:dev` for development or `npm run desktop:build` to create the x64 NSIS installer. The build targets Windows only. See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) for the native requirements.
-
-The Windows installer is unsigned and retained as a CI artifact for review; it is not a public release. The installer uses Tauri's WebView2 bootstrapper: installation needs an internet connection if the Microsoft WebView2 runtime is not already present. The installed application bundles its frontend locally, but manual offline-use verification remains outstanding.
+The automated installed-app UI journey does not run on GitHub-hosted Windows runners: EdgeDriver fails to create a WebDriver session (`DevToolsActivePort file doesn't exist`) even with matching WebView2 and EdgeDriver versions, and the root cause is not established. CI therefore verifies install, start-up and clean shutdown only, and reports the UI journey as not run rather than passed. The full journey can be run locally with `npm run test:desktop-ui`; details are in [docs/WINDOWS_DESKTOP_VERIFICATION.md](docs/WINDOWS_DESKTOP_VERIFICATION.md).
 
 ## Project structure
 
-- `src/App.tsx` — accessible application overview and learner entry.
-- `src/cases/case-001/` — synthetic case evidence, claims, answer key, and grading logic.
-- `src/features/investigation/` — evidence explorer, claim review, feedback, and report workflow.
-- `src/styles/` — design tokens and global responsive styles.
-- `src/test/` — shared test setup.
-- `src-tauri/` — minimal Tauri desktop shell, Windows bundle configuration, and Cargo lockfile.
-- `tests/e2e/` — Playwright browser smoke tests.
-- `docs/` — product, architecture, security, content, and quality guidance.
-- `.github/workflows/ci.yml` — continuous integration; no deployment step.
-- `.github/workflows/windows-installer.yml` — Windows installer build and CI artifact; no release or deployment step.
+- `src/cases/` — case types, the generic grader, and one folder per synthetic case.
+- `src/features/library/` — case library, progress and instructor rubric.
+- `src/features/investigation/` — evidence explorer, claim review, feedback, report, local attempt storage.
+- `src-tauri/` — minimal Tauri desktop shell.
+- `scripts/` — quality report and Windows desktop verification tooling.
+- `tests/e2e/` — Playwright journeys and accessibility checks.
+- `docs/` — product brief, architecture and decisions, security baseline, content standard, quality gates, release checklist.
 
-## Development collaboration
+## Design principles
 
-The repeatable ChatGPT + GitHub Copilot workflow, responsibilities, review gates, and limitations are documented in [docs/DEVELOPMENT_LOOP.md](docs/DEVELOPMENT_LOOP.md).
+- Synthetic data only. No real telemetry, credentials, personal data or live targets.
+- Prewritten AI triage text is labelled as such; it is never presented as live model output.
+- Scoring is explained. Answers are inspectable by design: this is practice, not a secure exam or a certification.
+- Learner answers, notes, scores and report text stay on the device and are never transmitted.
+- Implemented features and roadmap ideas are kept clearly apart.
 
-## Working principles
+## Known limitations
 
-- Use synthetic case data only; never commit secrets or real incident data.
-- Treat user-entered content as untrusted and render it safely.
-- Learner answers, notes, scores, and report text must remain local and must not be persisted or transmitted.
-- Clearly distinguish implemented functionality from planned roadmap work.
-- Independent SOC practitioner review is required before commercial release.
+- Four draft cases; none has had independent SOC practitioner review yet.
+- Answer keys are inspectable in the browser by design.
+- No accounts, cloud sync, payments, analytics or live AI provider.
+- The Windows installer is unsigned, and the installed-app UI journey is not automated in hosted CI (see above).
+- Manual screen-reader testing is still outstanding.
+
+## How it was built
+
+CaseForge was designed and built by [sid-cloud-hash](https://github.com/sid-cloud-hash) with AI coding assistants (ChatGPT, GitHub Copilot and Claude) under a documented review loop: every change goes through a pull request and the quality report. See [docs/DEVELOPMENT_LOOP.md](docs/DEVELOPMENT_LOOP.md) and [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md).
+
+## Licence
+
+- **Code:** MIT License, see [LICENSE](LICENSE).
+- **Case content** (the four case packages, their answer keys, review records and generated instructor rubrics): [CC BY-NC 4.0](LICENSE-CASES.md). You can use and adapt the cases for study, teaching and research with credit; commercial use needs permission.
 
 ## Product boundary
 
-CaseForge is an independent educational practice product. It is not a live SOC, SIEM, threat-intelligence service, professional certification, employment guarantee, or substitute for supervised hands-on experience.
+CaseForge is an independent educational practice product. It is not a live SOC, SIEM, threat-intelligence service, professional certification, employment guarantee, or a substitute for supervised hands-on experience.

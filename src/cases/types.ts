@@ -34,10 +34,28 @@ export interface CaseCoverage {
   interpretationWarning: string;
 }
 
+/** One step of a simulated (prewritten) AI agent investigation trace. */
+export interface AgentTraceStep {
+  id: string;
+  tool: string;
+  input: string;
+  output: string;
+  /** Evidence IDs the simulated agent claims this step relied on. May be wrong on purpose. */
+  citedEvidenceIds: string[];
+}
+
+/** A phrase that overstates what this case's evidence can establish. `pattern` is a case-insensitive RegExp source. */
+export interface OverclaimCheck {
+  pattern: string;
+  message: string;
+}
+
 export interface CasePackage {
   id: string;
   version: string;
   title: string;
+  domain: string;
+  skills: string[];
   difficulty: 'beginner' | 'intermediate' | 'advanced';
   estimatedMinutes: number;
   status: 'draft-pending-independent-review';
@@ -48,16 +66,25 @@ export interface CasePackage {
     label: 'simulated-prewritten';
     text: string;
   };
+  agentTrace?: AgentTraceStep[];
   evidence: EvidenceRecord[];
   claims: TriageClaim[];
   answerKey: ClaimAnswer[];
   coverage: CaseCoverage;
   scoring: {
-    pointsPerClaim: number;
-    claimCount: number;
-    maximumScore: number;
+    /** Points for the expected classification of one claim. */
+    labelPoints: number;
+    /** Points for citing only relevant evidence for one claim; half (rounded down) if relevant and irrelevant records are mixed. */
+    citationPoints: number;
     method: string;
     interpretation: string;
+  };
+  reportGuidance: {
+    referenceAssessment: string;
+    referenceConfidence: string;
+    referenceNextSteps: string;
+    referenceLimitations: string;
+    overclaimChecks: OverclaimCheck[];
   };
   provenance: {
     construction: string;
@@ -65,11 +92,22 @@ export interface CasePackage {
   };
 }
 
+export interface Submission {
+  decisions: Partial<Record<string, EvidenceDecision>>;
+  citations: Partial<Record<string, string[]>>;
+}
+
+export type CitationCredit = 'full' | 'partial' | 'none';
+
 export interface ClaimResult {
   claimId: string;
   submittedDecision: EvidenceDecision | null;
   expectedDecision: EvidenceDecision;
   correct: boolean | null;
+  matchedCitations: string[];
+  extraCitations: string[];
+  citationCredit: CitationCredit;
+  points: number;
 }
 
 export interface GradingResult {

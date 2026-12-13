@@ -1,6 +1,6 @@
 [package]
 name = "caseforge"
-version = "0.1.0"
+version = "0.2.0"
 description = "CaseForge evidence-first SOC investigation practice"
 edition = "2024"
 rust-version = "1.90"

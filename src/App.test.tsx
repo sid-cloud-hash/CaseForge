@@ -46,4 +46,20 @@ describe('CaseForge learner entry', () => {
       }),
     ).toHaveAttribute('aria-current', 'page');
   });
+
+  it('lists cases in the library and opens one', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /Browse all cases/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Case library' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /CF-001: Suspicious sign-in/ }));
+    expect(
+      screen.getByRole('heading', { name: 'Suspicious sign-in, confident AI' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Back to case library/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Case library' })).toBeInTheDocument();
+  });
 });

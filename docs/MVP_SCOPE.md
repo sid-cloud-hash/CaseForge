@@ -41,7 +41,7 @@ The free case is formative practice. Expected labels, scoring, and feedback are 
 - Reports preserve uncertainty and clearly state that the scenario is synthetic.
 - User-supplied content is safely rendered and cannot inject executable HTML.
 - Core user journey works on mobile and desktop with keyboard-only operation.
-- Learner notes, answers, scores, and reports are not transmitted or persisted.
+- Learner notes, answers, scores, and reports are never transmitted. They are saved only in the learner's browser storage and can be deleted from the case library (ADR-009).
 - Automated checks pass and exact commands/results are recorded.
 - An independent SOC practitioner or qualified instructor reviews the case before commercial release.
 

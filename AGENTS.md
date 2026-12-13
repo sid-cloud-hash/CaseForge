@@ -31,13 +31,13 @@ CaseForge is an evidence-first SOC investigation practice product. Learners insp
 - Use React + Vite + TypeScript.
 - Deploy as a static application through Cloudflare Pages Git integration.
 - The MVP has no backend API, Worker/Pages Function, database, authentication, account service, analytics, payment processor, live AI provider, or cloud persistence.
-- The first free formative case is graded locally in the browser. The answer key is inspectable by design; do not claim it is hidden or secure.
+- All formative cases are graded locally in the browser. The answer key is inspectable by design; do not claim it is hidden or secure.
 - Do not add Supabase or server-side infrastructure unless a future requirement is explicitly approved and recorded in the architecture decision register.
 
 ## Security and privacy
 - Never commit API keys, tokens, passwords, private logs, or secrets. Keep local secrets out of version control.
 - Treat learner input and imported content as untrusted. Render text safely; do not use unsafe HTML insertion.
-- Do not transmit or persist learner answers, report prose, or scores in the MVP.
+- Do not transmit learner answers, report prose, or scores. They may be saved only in the learner's own browser storage (ADR-009), with a visible delete control, and never uploaded.
 - Prefer data minimisation and synthetic fixtures in tests.
 - Do not introduce third-party scripts, tracking, analytics, or remote model calls.
 

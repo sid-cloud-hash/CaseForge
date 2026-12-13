@@ -51,6 +51,8 @@ For each claim record:
 - Explain the scoring formula before or after submission.
 - Do not equate an exercise score with real-world analyst competence.
 - If partial credit is used, define it in the rubric and test it.
+- Implement the package as `src/cases/case-NNN/case.ts` satisfying `CasePackage`, register it in `src/cases/index.ts`, and add a `docs/CASE_NNN_REVIEW.md` record. The shared integrity tests then cover it automatically.
+- Provide `reportGuidance`: a reference report and case-specific `overclaimChecks` (case-insensitive patterns) for the learner report checks.
 
 ## Release review
 A case requires:

@@ -7,8 +7,8 @@ Before changing code, read /AGENTS.md and the relevant documents in /docs.
 - Static deployment through Cloudflare Pages Git integration.
 - GitHub Actions for CI checks.
 - No backend API, Worker/Pages Function, database, Supabase, authentication, analytics, payment SDK, or live AI SDK in MVP.
-- The first free practice case is graded locally in the browser. Its answer logic is inspectable by design; do not claim answer secrecy.
-- Learner notes, answers, scores, and report prose must stay in the browser and must not be transmitted or persisted.
+- All practice cases are graded locally in the browser. Its answer logic is inspectable by design; do not claim answer secrecy.
+- Learner notes, answers, scores, and report prose must stay in the browser and must never be transmitted. Saving them in browser local storage is allowed (ADR-009).
 - Report export is generated locally as Markdown.
 - Do not add a client router, global state library, or component framework without a concrete approved need.
 
