@@ -529,10 +529,12 @@ h1 {
   *,
   *::before,
   *::after {
+    /* stylelint-disable declaration-no-important -- the reduced-motion override must beat every component's own animation and transition rules. */
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    /* stylelint-enable declaration-no-important */
   }
 }
 

@@ -34,7 +34,7 @@ async function tabTo(page: Page, target: Locator) {
 
 function contrastRatio(foreground: string, background: string): number {
   function luminance(color: string): number {
-    const channels = color.match(/\d+(?:\.\d+)?/g);
+    const channels = color.match(/[\d.]+/g);
 
     if (!channels || channels.length < 3) {
       throw new Error(`Expected an RGB color, received ${color}`);
@@ -434,7 +434,9 @@ test('keeps accent foreground contrast readable in light and dark themes', async
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
     // The first pass saves progress; start the second pass from a fresh case.
-    await page.evaluate(() => window.localStorage.clear());
+    await page.evaluate(() => {
+      window.localStorage.clear();
+    });
     await expectAccentContrast(page);
     await expectMutedTextContrast(page, colorScheme);
 

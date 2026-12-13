@@ -74,7 +74,7 @@ describe.each(cases.map((pkg) => [pkg.id, pkg] as const))('%s content integrity'
   });
 
   it('uses only reserved documentation IP addresses and domains', () => {
-    for (const ip of text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []) {
+    for (const ip of text.match(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g) ?? []) {
       expect(ip).toMatch(reservedIpv4);
     }
     for (const email of text.match(/[\w.+-]+@[\w.-]+\.[a-z]+/gi) ?? []) {
@@ -82,7 +82,7 @@ describe.each(cases.map((pkg) => [pkg.id, pkg] as const))('%s content integrity'
     }
   });
 
-  it('has a usable report guide with compilable overclaim checks', () => {
+  it('has a usable report guide with stateless, case-insensitive overclaim checks', () => {
     const guide = pkg.reportGuidance;
     for (const value of [
       guide.referenceAssessment,
@@ -94,7 +94,7 @@ describe.each(cases.map((pkg) => [pkg.id, pkg] as const))('%s content integrity'
     }
     expect(guide.overclaimChecks.length).toBeGreaterThan(0);
     for (const check of guide.overclaimChecks) {
-      expect(() => new RegExp(check.pattern, 'i')).not.toThrow();
+      expect(check.pattern.flags).toBe('i');
       expect(check.message.trim().length).toBeGreaterThan(10);
     }
   });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import '../investigation/investigation.css';
+import type { Callback } from '../../callback';
 import { maximumScore } from '../../cases/grading';
 import type { CasePackage } from '../../cases/types';
 import {
@@ -22,7 +23,7 @@ export default function Library({
   onOpen,
 }: {
   cases: CasePackage[];
-  onOpen: (caseId: string) => void;
+  onOpen: Callback<[caseId: string]>;
 }) {
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('all');
@@ -100,7 +101,9 @@ export default function Library({
             ⌕
           </span>
           <input
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+            }}
             placeholder="Search title, domain, or skill"
             type="search"
             value={query}
@@ -108,7 +111,12 @@ export default function Library({
         </label>
         <label className="filter-select">
           <span className="visually-hidden">Filter by domain</span>
-          <select onChange={(event) => setDomain(event.currentTarget.value)} value={domain}>
+          <select
+            onChange={(event) => {
+              setDomain(event.currentTarget.value);
+            }}
+            value={domain}
+          >
             <option value="all">All domains</option>
             {domains.map((item) => (
               <option key={item} value={item}>
@@ -120,7 +128,9 @@ export default function Library({
         <label className="filter-select">
           <span className="visually-hidden">Filter by progress</span>
           <select
-            onChange={(event) => setProgressFilter(event.currentTarget.value)}
+            onChange={(event) => {
+              setProgressFilter(event.currentTarget.value);
+            }}
             value={progressFilter}
           >
             <option value="all">All progress</option>
@@ -177,7 +187,9 @@ export default function Library({
             <button
               aria-label={`${progress.get(item.id)?.state === 'not-started' ? 'Open case' : 'Resume case'} ${item.id}: ${item.title}`}
               className="button-primary"
-              onClick={() => onOpen(item.id)}
+              onClick={() => {
+                onOpen(item.id);
+              }}
               type="button"
             >
               {progress.get(item.id)?.state === 'not-started' ? 'Open case' : 'Resume case'}{' '}

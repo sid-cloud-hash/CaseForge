@@ -13,9 +13,10 @@ async function citeExpectedEvidence(user: ReturnType<typeof userEvent.setup>) {
     for (const evidenceId of answer.evidenceIds) {
       const picker = screen
         .getByText(new RegExp(`^Cite evidence for ${answer.claimId}`))
-        .closest('details')!;
+        .closest('details');
+      if (!picker) throw new Error(`No citation picker for ${answer.claimId}`);
       await user.click(
-        within(picker as HTMLElement).getByRole('checkbox', {
+        within(picker).getByRole('checkbox', {
           name: new RegExp(evidenceId),
         }),
       );
@@ -113,7 +114,9 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getAllByText('Why the other labels are weaker')).toHaveLength(5);
 
     const alternativeSummaries = screen.getAllByText('Why the other labels are weaker');
-    await user.click(alternativeSummaries.at(2)!);
+    const thirdSummary = alternativeSummaries.at(2);
+    if (!thirdSummary) throw new Error('Expected at least three alternative summaries');
+    await user.click(thirdSummary);
     expect(
       screen.getByText(
         /“Supported” confuses a configured forwarding action with proof that the action occurred/i,
@@ -369,7 +372,7 @@ describe('Case 001 investigation workflow', () => {
     await user.click(findings);
     await user.paste(`safe${controls}text https://example.test/a`);
 
-    const preview = screen.getByRole('region', { name: 'Report preview' }).textContent ?? '';
+    const preview = screen.getByRole('region', { name: 'Report preview' }).textContent;
     expect(preview).toContain('safetext https://example.test/a');
     expect(preview).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
   });

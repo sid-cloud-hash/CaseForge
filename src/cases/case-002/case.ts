@@ -396,37 +396,39 @@ export const case002 = {
       'Keep FIN-WS-014 isolated. Preserve and analyse Invoice_88213.docm and inv-88213.js in a controlled environment. Review firewall and direct-egress records for FIN-WS-014 around 08:32Z. Review document-editor trust settings and speak with Daniel Okoro to establish how active content was enabled. Check endpoint telemetry and mailbox audit data for the other 39 recipients for the attachment hash or the cdn-sync.example lookup. Block the sender and download domains pending review.',
     referenceLimitations:
       'Endpoint telemetry covers FIN-WS-014 only. The pack contains no file contents, sandbox results, threat intelligence, firewall records, or active-content trigger detail. The documentation domains and addresses cannot be mapped to any real operator or location. Absence of records for other hosts is an evidence gap, not evidence that they are unaffected.',
+    /* eslint-disable security/detect-unsafe-regex -- these patterns only make single words optional; none nests an unbounded repeat, so matching stays linear, and report text is capped at 4,000 characters. */
     overclaimChecks: [
       {
         pattern:
-          '(deployed|executed|ran|installed|downloaded|retrieved)\\s+(the\\s+|a\\s+)?ransomware|ransomware\\s+(was\\s+|has\\s+been\\s+)?(deployed|executed|ran|installed|downloaded|retrieved)',
+          /(deployed|executed|ran|installed|downloaded|retrieved)\s+(the\s+|a\s+)?ransomware|ransomware\s+(was\s+|has\s+been\s+)?(deployed|executed|ran|installed|downloaded|retrieved)/i,
         message:
           'No record identifies ransomware or any malware family, and the only recorded download attempt was blocked (EVT-2011).',
       },
       {
         pattern:
-          '\\b(is|was)\\s+(a\\s+)?known\\s+APT|attributed\\s+to\\s+(an?\\s+)?(APT|threat\\s+(actor|group))',
+          /\b(is|was)\s+(a\s+)?known\s+APT|attributed\s+to\s+(an?\s+)?(APT|threat\s+(actor|group))/i,
         message:
           'No supplied record contains threat-intelligence or attribution data. First-seen status (EVT-2002) is a tenant anomaly, not attribution.',
       },
       {
-        pattern: '(clicked|selected|pressed)\\s+(on\\s+)?["“\']?enable\\s+(content|editing|macros)',
+        pattern: /(clicked|selected|pressed)\s+(on\s+)?["“']?enable\s+(content|editing|macros)/i,
         message:
           'EVT-2007 records that active content was enabled but not what triggered it. If you are asserting a user click, the evidence does not establish it.',
       },
       {
         pattern:
-          '(payload|second[- ]stage|stage2\\.bin)\\s+(was\\s+|has\\s+been\\s+)?(successfully\\s+)?(downloaded|retrieved|executed|delivered)',
+          /(payload|second[- ]stage|stage2\.bin)\s+(was\s+|has\s+been\s+)?(successfully\s+)?(downloaded|retrieved|executed|delivered)/i,
         message:
           'The proxy blocked the request for stage2.bin and received 0 bytes from the origin (EVT-2011).',
       },
       {
         pattern:
-          'all\\s+(40|forty)\\s+(recipients|users|mailboxes|hosts|workstations|devices)\\s+(were|are|have\\s+been)\\s+(compromised|infected)',
+          /all\s+(40|forty)\s+(recipients|users|mailboxes|hosts|workstations|devices)\s+(were|are|have\s+been)\s+(compromised|infected)/i,
         message:
           'Endpoint telemetry covers FIN-WS-014 only. Delivery to 40 mailboxes does not establish that 40 devices were compromised.',
       },
     ],
+    /* eslint-enable security/detect-unsafe-regex */
   },
   provenance: {
     construction:

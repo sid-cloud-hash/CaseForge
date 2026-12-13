@@ -15,7 +15,9 @@ export const desktopUiChecks = Object.freeze([
   'no-external-http-timing',
 ]);
 
-const verifiedEvidence = Symbol('verified-desktop-ui-evidence');
+// Receipts returned by verifyDesktopUiEvidence are remembered here. A WeakSet brand
+// cannot be copied by object spread or JSON, so only the exact verified object passes.
+const verifiedEvidence = new WeakSet();
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const gitShaPattern = /^[a-f0-9]{40}$/;
 const evidenceKeys = [
@@ -82,6 +84,7 @@ export function getApplicationSourceTreeSha256(root) {
 }
 
 export async function hashFile(path) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- hashes a build artifact path chosen by the release workflow.
   const contents = await readFile(path);
   return createHash('sha256').update(contents).digest('hex');
 }
@@ -165,7 +168,7 @@ function validateEvidenceShape(evidence) {
   if (
     !Array.isArray(evidence.checks) ||
     evidence.checks.length !== desktopUiChecks.length ||
-    evidence.checks.some((check, index) => check !== desktopUiChecks[index])
+    evidence.checks.some((check, index) => check !== desktopUiChecks.at(index))
   ) {
     return 'Evidence does not cover the required installed UI checks.';
   }
@@ -186,6 +189,7 @@ export async function verifyDesktopUiEvidence(evidencePath, expected) {
 
   let evidence;
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- evidence path comes from the CI or owner command line, not from app users.
     evidence = JSON.parse(await readFile(evidencePath, 'utf8'));
   } catch (error) {
     return invalidEvidence(
@@ -266,8 +270,7 @@ export async function verifyDesktopUiEvidence(evidencePath, expected) {
     return invalidEvidence('Owner-run evidence must not claim GitHub Actions execution metadata.');
   }
 
-  return {
-    [verifiedEvidence]: true,
+  const receipt = {
     status: 'verified',
     schemaVersion: desktopUiEvidenceSchemaVersion,
     mode: execution.mode,
@@ -278,10 +281,12 @@ export async function verifyDesktopUiEvidence(evidencePath, expected) {
     checks: [...evidence.checks],
     network: { ...evidence.network },
   };
+  verifiedEvidence.add(receipt);
+  return receipt;
 }
 
 export function isVerifiedDesktopUiEvidence(value) {
-  return value?.[verifiedEvidence] === true;
+  return typeof value === 'object' && value !== null && verifiedEvidence.has(value);
 }
 
 export function getWorkflowMetadata(env, serverUrl, repository, runId, workflow) {
@@ -371,7 +376,9 @@ export async function writeDesktopUiEvidence(options) {
     checks: desktopUiChecks,
     network: { method: 'webview-resource-timing', externalHttpOriginCount: 0 },
   };
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- writes evidence where the CI or owner command line asks.
   await mkdir(dirname(evidencePath), { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- writes evidence where the CI or owner command line asks.
   await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
   return evidence;
 }

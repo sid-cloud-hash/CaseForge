@@ -358,25 +358,25 @@ export const case001 = {
       'The supplied case pack does not include MFA factor details, mailbox message-delivery traces, final export completion, download receipts, or network egress telemetry. Missing records do not prove that the activity did not occur.',
     overclaimChecks: [
       {
-        pattern: '(exfiltrat\\w*|stole|stolen|leaked)\\b',
+        pattern: /(exfiltrat\w*|stole|stolen|leaked)\b/i,
         message:
           'The pack shows a query and a RUNNING export job, not a completed transfer. State that data exposure is not established.',
       },
       {
-        pattern: '\\b(moscow|russia\\w*)\\b',
+        pattern: /\b(moscow|russia\w*)\b/i,
         message:
           'No record establishes a physical location for 198.51.100.24, a documentation address.',
       },
       {
-        pattern: 'mfa (challenge )?(failed|was denied|was rejected)',
+        pattern: /mfa (challenge )?(failed|was denied|was rejected)/i,
         message: 'EVT-1045 records the MFA requirement as satisfied, not failed.',
       },
       {
-        pattern: '(messages|emails) (were )?(forwarded|delivered) (externally|to)',
+        pattern: /(messages|emails) (were )?(forwarded|delivered) (externally|to)/i,
         message: 'The rule configuration is recorded, but no message trace shows delivery.',
       },
       {
-        pattern: 'password spray\\w* (attack )?(confirmed|proven)',
+        pattern: /password spray\w* (attack )?(confirmed|proven)/i,
         message:
           'Six failures across six accounts is consistent with spraying, but intent and actor are not proven.',
       },

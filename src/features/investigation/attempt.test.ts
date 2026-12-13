@@ -66,18 +66,18 @@ describe('local attempt storage', () => {
     );
 
     expect(parsed).not.toBeNull();
-    expect(parsed!.step).toBe('brief');
-    expect(parsed!.selectedEvidenceId).toBe(case001.evidence[0]!.id);
-    expect(parsed!.decisions).toEqual({ 'CLM-01': 'supported' });
-    expect(parsed!.citations).toEqual({ 'CLM-01': ['EVT-1041'] });
-    expect(parsed!.report.findings).toHaveLength(4000);
-    expect(parsed!.report.title).toBe(newAttempt(case001).report.title);
-    expect(parsed!.isSubmitted).toBe(false);
+    expect(parsed?.step).toBe('brief');
+    expect(parsed?.selectedEvidenceId).toBe(case001.evidence[0]?.id);
+    expect(parsed?.decisions).toEqual({ 'CLM-01': 'supported' });
+    expect(parsed?.citations).toEqual({ 'CLM-01': ['EVT-1041'] });
+    expect(parsed?.report.findings).toHaveLength(4000);
+    expect(parsed?.report.title).toBe(newAttempt(case001).report.title);
+    expect(parsed?.isSubmitted).toBe(false);
   });
 
   it('does not restore a results step for an incomplete submission', () => {
     const parsed = parseAttempt(case001, JSON.stringify({ step: 'report', isSubmitted: true }));
-    expect(parsed!.step).toBe('claims');
+    expect(parsed?.step).toBe('claims');
   });
 
   it('deletes every saved CaseForge attempt and leaves other keys alone', () => {

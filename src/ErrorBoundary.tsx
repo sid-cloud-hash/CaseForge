@@ -17,7 +17,13 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
           CaseForge hit an unexpected error. Your saved progress is still in this browser. Reload
           the page to continue.
         </p>
-        <button className="button-primary" onClick={() => window.location.reload()} type="button">
+        <button
+          className="button-primary"
+          onClick={() => {
+            window.location.reload();
+          }}
+          type="button"
+        >
           Reload CaseForge
         </button>
       </main>
