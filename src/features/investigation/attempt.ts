@@ -62,8 +62,12 @@ export function newAttempt(pkg: CasePackage): Attempt {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Local storage is user-editable, so rebuild the attempt from known fields only. */
-export function parseAttempt(pkg: CasePackage, raw: string | null): Attempt | null {
+/** Rebuild untrusted browser data and files from known fields only. */
+export function parseAttempt(
+  pkg: CasePackage,
+  raw: string | null,
+  source: 'browser' | 'progress-file' = 'browser',
+): Attempt | null {
   if (!raw) return null;
   let data: unknown;
   try {
@@ -105,9 +109,11 @@ export function parseAttempt(pkg: CasePackage, raw: string | null): Attempt | nu
     );
   }
   // Earlier versions already retained report prose. Preserve previously saved drafts.
-  const legacyReport = data.rememberReport === undefined && isRecord(data.report);
-  attempt.rememberReport = data.rememberReport === true;
-  if ((legacyReport || attempt.rememberReport) && isRecord(data.report)) {
+  const fromFile = source === 'progress-file';
+  const legacyReport = !fromFile && data.rememberReport === undefined && isRecord(data.report);
+  // A portable copy contains the draft, not consent to save it on this device.
+  attempt.rememberReport = !fromFile && data.rememberReport === true;
+  if ((fromFile || legacyReport || attempt.rememberReport) && isRecord(data.report)) {
     const defaults = new Map<string, string>(Object.entries(attempt.report));
     const saved = Object.entries(data.report).filter(
       (entry): entry is [keyof ReportDraft, string] =>
@@ -224,6 +230,6 @@ export function importAttempt(
       error: `That file was saved for version ${String(data.caseVersion)} of this case; the current version is ${pkg.version}. Start fresh instead.`,
     };
   }
-  const attempt = parseAttempt(pkg, JSON.stringify(data.attempt ?? null));
+  const attempt = parseAttempt(pkg, JSON.stringify(data.attempt ?? null), 'progress-file');
   return attempt ? { attempt } : { error: 'That file contains no readable progress.' };
 }

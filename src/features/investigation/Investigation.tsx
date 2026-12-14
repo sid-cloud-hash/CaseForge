@@ -31,7 +31,13 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'report', number: '05', label: 'Report' },
 ];
 type StorageStatus =
-  'ready' | 'saved' | 'error' | 'resetFailed' | 'reportSaveFailed' | 'reportRemovalFailed';
+  | 'ready'
+  | 'imported'
+  | 'saved'
+  | 'error'
+  | 'resetFailed'
+  | 'reportSaveFailed'
+  | 'reportRemovalFailed';
 
 function storageStatusMessage(status: StorageStatus): string {
   switch (status) {
@@ -43,6 +49,8 @@ function storageStatusMessage(status: StorageStatus): string {
       return 'Could not remove saved report text. It may still be on this device. Try again.';
     case 'ready':
       return 'Progress stays in this browser';
+    case 'imported':
+      return 'Imported progress is open; browser storage has not changed';
     case 'saved':
       return 'Progress saved in this browser only';
     case 'error':
@@ -105,7 +113,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
       exportAttempt(pkg, attempt),
       'application/json',
     );
-    setProgressStatus('Progress file downloaded. It stays on your device.');
+    setProgressStatus(
+      'Progress file downloaded. It includes any report text, even when browser saving is off.',
+    );
   }
 
   async function uploadProgress(file: File | undefined) {
@@ -115,12 +125,20 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
       setProgressStatus('That file is too large to be a CaseForge progress file.');
       return;
     }
-    const result = importAttempt(pkg, await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setProgressStatus('Could not read that progress file. Try selecting it again.');
+      return;
+    }
+    const result = importAttempt(pkg, text);
     if ('error' in result) {
       setProgressStatus(result.error);
       return;
     }
     setAttempt(result.attempt);
+    setStorageStatus('imported');
     setProgressStatus('Progress restored from file.');
   }
 
