@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { Callback } from '../../callback';
 import type { CasePackage, EvidenceRecord } from '../../cases/types';
 import { offsetFrom, formatTimestamp } from './investigationHelpers';
@@ -52,20 +52,28 @@ function EvidenceDetail({ record }: { record: EvidenceRecord }) {
   );
 }
 
+export interface EvidenceFilters {
+  query: string;
+  sourceFilter: string;
+  order: 'oldest' | 'newest';
+}
+
 export function EvidenceExplorer({
   pkg,
+  filters,
+  onFiltersChange,
   selectedId,
   onSelect,
   compact = false,
 }: {
   pkg: CasePackage;
+  filters: EvidenceFilters;
+  onFiltersChange: Callback<[filters: EvidenceFilters]>;
   selectedId: string;
   onSelect: Callback<[record: EvidenceRecord]>;
   compact?: boolean;
 }) {
-  const [query, setQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('all');
-  const [order, setOrder] = useState<'oldest' | 'newest'>('oldest');
+  const { query, sourceFilter, order } = filters;
   const firstTimestamp = useMemo(
     () =>
       [...pkg.evidence].sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc))[0]
@@ -134,7 +142,7 @@ export function EvidenceExplorer({
               type="search"
               value={query}
               onChange={(event) => {
-                setQuery(event.currentTarget.value);
+                onFiltersChange({ ...filters, query: event.currentTarget.value });
               }}
               placeholder="Search ID, actor, event, or detail"
             />
@@ -144,7 +152,7 @@ export function EvidenceExplorer({
             <select
               value={sourceFilter}
               onChange={(event) => {
-                setSourceFilter(event.currentTarget.value);
+                onFiltersChange({ ...filters, sourceFilter: event.currentTarget.value });
               }}
             >
               <option value="all">All sources</option>
@@ -160,7 +168,10 @@ export function EvidenceExplorer({
             <select
               value={order}
               onChange={(event) => {
-                setOrder(event.currentTarget.value as 'oldest' | 'newest');
+                onFiltersChange({
+                  ...filters,
+                  order: event.currentTarget.value === 'newest' ? 'newest' : 'oldest',
+                });
               }}
             >
               <option value="oldest">Oldest first</option>

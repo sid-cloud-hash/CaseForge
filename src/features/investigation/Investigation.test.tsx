@@ -63,6 +63,32 @@ describe('Case 001 investigation workflow', () => {
     expect(screen.getByRole('button', { name: /Begin evidence review/ })).toBeEnabled();
   });
 
+  it('keeps evidence filters between the evidence pack and claim audit without saving them', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(view());
+    await user.click(screen.getByRole('button', { name: /Begin evidence review/ }));
+    const filters = () => ({
+      search: screen.getByRole('searchbox', { name: 'Search evidence records' }),
+      source: screen.getByRole('combobox', { name: 'Filter by source system' }),
+      order: screen.getByRole('combobox', { name: 'Sort by time' }),
+    });
+    const record = case001.evidence[0];
+    await user.type(filters().search, record.id);
+    await user.selectOptions(filters().source, record.sourceSystem);
+    await user.selectOptions(filters().order, 'newest');
+    await user.click(screen.getByRole('button', { name: /Continue to claim audit/ }));
+
+    expect(filters().search).toHaveValue(record.id);
+    expect(filters().source).toHaveValue(record.sourceSystem);
+    expect(filters().order).toHaveValue('newest');
+    await user.click(screen.getByRole('button', { name: /✓\s*Evidence/ }));
+    expect(filters().search).toHaveValue(record.id);
+    expect(window.localStorage.getItem(storageKey(case001))).not.toContain('sourceFilter');
+    expect(window.localStorage.getItem(storageKey(case001))).not.toContain('newest');
+    window.localStorage.clear();
+  });
+
   it('allows evidence search and exposes record limitations', async () => {
     const user = userEvent.setup();
     render(view());
