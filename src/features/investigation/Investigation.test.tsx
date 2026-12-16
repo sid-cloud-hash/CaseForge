@@ -74,6 +74,9 @@ describe('Case 001 investigation workflow', () => {
       order: screen.getByRole('combobox', { name: 'Sort by time' }),
     });
     const record = case001.evidence[0];
+    if (record === undefined) {
+      throw new Error('Case 001 requires a fixture evidence record.');
+    }
     await user.type(filters().search, record.id);
     await user.selectOptions(filters().source, record.sourceSystem);
     await user.selectOptions(filters().order, 'newest');
