@@ -12,7 +12,7 @@ import {
   type StepId,
 } from './attempt';
 import { confirmReset, safeFilename, downloadFile } from './investigationHelpers';
-import { EvidenceExplorer } from './EvidenceExplorer';
+import { EvidenceExplorer, type EvidenceFilters } from './EvidenceExplorer';
 import { ClaimReview } from './ClaimReview';
 import { ResultsView } from './ResultsView';
 import { ReportBuilder } from './ReportBuilder';
@@ -30,6 +30,7 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'results', number: '04', label: 'Feedback' },
   { id: 'report', number: '05', label: 'Report' },
 ];
+const initialEvidenceFilters: EvidenceFilters = { query: '', sourceFilter: 'all', order: 'oldest' };
 type StorageStatus =
   'ready' | 'saved' | 'error' | 'resetFailed' | 'reportSaveFailed' | 'reportRemovalFailed';
 
@@ -55,6 +56,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
   const [attempt, setAttempt] = useState<Attempt>(() => restored ?? newAttempt(pkg));
   const [storageStatus, setStorageStatus] = useState<StorageStatus>(restored ? 'saved' : 'ready');
   const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
+  const [evidenceFilters, setEvidenceFilters] = useState(initialEvidenceFilters);
   const [progressStatus, setProgressStatus] = useState('');
 
   const currentIndex = steps.findIndex((item) => item.id === step);
@@ -97,6 +99,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
     }
     setStorageStatus('ready');
     setAttempt(newAttempt(pkg));
+    setEvidenceFilters(initialEvidenceFilters);
   }
 
   function downloadProgress() {
@@ -304,6 +307,8 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           </div>
           <EvidenceExplorer
             pkg={pkg}
+            filters={evidenceFilters}
+            onFiltersChange={setEvidenceFilters}
             selectedId={selectedEvidenceId}
             onSelect={(record) => {
               update({ selectedEvidenceId: record.id });
@@ -350,6 +355,8 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
               <EvidenceExplorer
                 compact
                 pkg={pkg}
+                filters={evidenceFilters}
+                onFiltersChange={setEvidenceFilters}
                 selectedId={selectedEvidenceId}
                 onSelect={(record) => {
                   update({ selectedEvidenceId: record.id });
