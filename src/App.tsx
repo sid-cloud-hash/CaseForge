@@ -3,6 +3,7 @@ import { cases } from './cases';
 import { case001 } from './cases/case-001/case';
 import Investigation from './features/investigation/Investigation';
 import Library from './features/library/Library';
+import { defaultLibraryFilters } from './features/library/libraryFilters';
 
 type View = 'overview' | 'library' | 'investigation';
 
@@ -32,6 +33,7 @@ const principles = [
 function App() {
   const [view, setView] = useState<View>('overview');
   const [caseId, setCaseId] = useState(case001.id);
+  const [libraryFilters, setLibraryFilters] = useState(defaultLibraryFilters);
   const activeCase = cases.find((item) => item.id === caseId) ?? case001;
 
   useEffect(() => {
@@ -224,7 +226,12 @@ function App() {
             </section>
           </>
         ) : view === 'library' ? (
-          <Library cases={cases} onOpen={openCase} />
+          <Library
+            cases={cases}
+            filters={libraryFilters}
+            onFiltersChange={setLibraryFilters}
+            onOpen={openCase}
+          />
         ) : (
           <Investigation casePackage={activeCase} key={activeCase.id} onBack={openLibrary} />
         )}
