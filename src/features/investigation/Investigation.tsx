@@ -12,7 +12,7 @@ import {
   type StepId,
 } from './attempt';
 import { confirmReset, safeFilename, downloadFile } from './investigationHelpers';
-import { EvidenceExplorer } from './EvidenceExplorer';
+import { EvidenceExplorer, type EvidenceFilters } from './EvidenceExplorer';
 import { ClaimReview } from './ClaimReview';
 import { ResultsView } from './ResultsView';
 import { ReportBuilder } from './ReportBuilder';
@@ -30,8 +30,15 @@ const steps: { id: StepId; number: string; label: string }[] = [
   { id: 'results', number: '04', label: 'Feedback' },
   { id: 'report', number: '05', label: 'Report' },
 ];
+const initialEvidenceFilters: EvidenceFilters = { query: '', sourceFilter: 'all', order: 'oldest' };
 type StorageStatus =
-  'ready' | 'saved' | 'error' | 'resetFailed' | 'reportSaveFailed' | 'reportRemovalFailed';
+  | 'ready'
+  | 'imported'
+  | 'saved'
+  | 'error'
+  | 'resetFailed'
+  | 'reportSaveFailed'
+  | 'reportRemovalFailed';
 
 function storageStatusMessage(status: StorageStatus): string {
   switch (status) {
@@ -43,6 +50,8 @@ function storageStatusMessage(status: StorageStatus): string {
       return 'Could not remove saved report text. It may still be on this device. Try again.';
     case 'ready':
       return 'Progress stays in this browser';
+    case 'imported':
+      return 'Imported progress is open; browser storage has not changed';
     case 'saved':
       return 'Progress saved in this browser only';
     case 'error':
@@ -55,6 +64,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
   const [attempt, setAttempt] = useState<Attempt>(() => restored ?? newAttempt(pkg));
   const [storageStatus, setStorageStatus] = useState<StorageStatus>(restored ? 'saved' : 'ready');
   const { step, decisions, isSubmitted, selectedEvidenceId } = attempt;
+  const [evidenceFilters, setEvidenceFilters] = useState(initialEvidenceFilters);
   const [progressStatus, setProgressStatus] = useState('');
 
   const currentIndex = steps.findIndex((item) => item.id === step);
@@ -97,6 +107,7 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
     }
     setStorageStatus('ready');
     setAttempt(newAttempt(pkg));
+    setEvidenceFilters(initialEvidenceFilters);
   }
 
   function downloadProgress() {
@@ -105,7 +116,9 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
       exportAttempt(pkg, attempt),
       'application/json',
     );
-    setProgressStatus('Progress file downloaded. It stays on your device.');
+    setProgressStatus(
+      'Progress file downloaded. It includes any report text, even when browser saving is off.',
+    );
   }
 
   async function uploadProgress(file: File | undefined) {
@@ -115,12 +128,20 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
       setProgressStatus('That file is too large to be a CaseForge progress file.');
       return;
     }
-    const result = importAttempt(pkg, await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setProgressStatus('Could not read that progress file. Try selecting it again.');
+      return;
+    }
+    const result = importAttempt(pkg, text);
     if ('error' in result) {
       setProgressStatus(result.error);
       return;
     }
     setAttempt(result.attempt);
+    setStorageStatus('imported');
     setProgressStatus('Progress restored from file.');
   }
 
@@ -304,6 +325,8 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
           </div>
           <EvidenceExplorer
             pkg={pkg}
+            filters={evidenceFilters}
+            onFiltersChange={setEvidenceFilters}
             selectedId={selectedEvidenceId}
             onSelect={(record) => {
               update({ selectedEvidenceId: record.id });
@@ -350,6 +373,8 @@ export default function Investigation({ casePackage: pkg, onBack }: Investigatio
               <EvidenceExplorer
                 compact
                 pkg={pkg}
+                filters={evidenceFilters}
+                onFiltersChange={setEvidenceFilters}
                 selectedId={selectedEvidenceId}
                 onSelect={(record) => {
                   update({ selectedEvidenceId: record.id });

@@ -105,6 +105,23 @@ describe('attempt files', () => {
     expect(importAttempt(case001, exportAttempt(case001, attempt))).toEqual({ attempt });
   });
 
+  it.each([false, true])(
+    'restores portable prose without opting into browser saving (%s)',
+    (rememberReport) => {
+      const written = {
+        ...attempt,
+        rememberReport,
+        report: { ...attempt.report, findings: 'Synthetic learner notes' },
+      };
+      const result = importAttempt(case001, exportAttempt(case001, written));
+      if (!('attempt' in result)) throw new Error(result.error);
+      expect(result.attempt.report.findings).toBe(written.report.findings);
+      expect(result.attempt.rememberReport).toBe(false);
+      expect(saveAttempt(case001, result.attempt)).toBe(true);
+      expect(loadAttempt(case001)?.report.findings).toBe('');
+    },
+  );
+
   it('rejects files for another case, another version, or another format', () => {
     expect(importAttempt(case002, exportAttempt(case001, attempt))).toHaveProperty('error');
     const stale = JSON.parse(exportAttempt(case001, attempt));
